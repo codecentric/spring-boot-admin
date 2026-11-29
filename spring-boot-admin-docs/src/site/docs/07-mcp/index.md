@@ -404,22 +404,43 @@ from MCP tools.
 
 By default, MCP endpoints are open. For production deployments, restrict access via Spring Security.
 
-The simplest approach is to use the existing Spring Boot Admin security configuration and extend it to protect `/mcp`:
+The MCP starters do not bring Spring Security. Add `spring-boot-starter-security` to the server and register a
+`SecurityWebFilterChain` that protects `/mcp`:
 
 ```java title="SecurityConfiguration.java"
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.web.server.SecurityWebFilterChain;
 
-@Bean
-@Profile("secure")
-public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
-	return http
-			.authorizeExchange((auth) -> auth
-					.pathMatchers("/mcp").authenticated()
-					.anyExchange().authenticated())
-			.httpBasic(Customizer.withDefaults())
-			.csrf(ServerHttpSecurity.CsrfSpec::disable)
-			.build();
+@Configuration(proxyBeanMethods = false)
+@EnableWebFluxSecurity
+public class SecurityConfiguration {
+
+	@Bean
+	@Profile("secure")
+	public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+		return http
+				.authorizeExchange((auth) -> auth
+						.pathMatchers("/mcp", "/mcp/**").authenticated()
+						.anyExchange().permitAll())
+				.httpBasic(Customizer.withDefaults())
+				.csrf(ServerHttpSecurity.CsrfSpec::disable)
+				.build();
+	}
+
 }
 ```
+
+This snippet is a standalone configuration and does not extend any existing Spring Boot Admin security setup. It only
+protects `/mcp`; the UI and the registration endpoint stay open. To protect the whole server as well, use
+`.anyExchange().authenticated()` instead, but then clients must authenticate when registering
+(`spring.boot.admin.client.username` / `spring.boot.admin.client.password`) and the UI requires a login form. See
+[Server Authentication](../05-security/10-server-authentication.md) and the [Security](../05-security/index.md)
+overview for a complete setup.
 
 Then pass credentials in the MCP client configuration:
 

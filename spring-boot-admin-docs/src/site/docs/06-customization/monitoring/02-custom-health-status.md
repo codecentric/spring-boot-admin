@@ -41,7 +41,7 @@ protected Mono<Instance> doUpdateStatus(Instance instance) {
         .get()
         .uri(Endpoint.HEALTH)
         .exchangeToMono(this::convertStatusInfo)
-        .timeout(Duration.ofSeconds(10))
+        .timeout(timeout.minusSeconds(1).abs())
         .onErrorResume(this::handleError)
         .map(instance::withStatusInfo);
 }
@@ -61,6 +61,8 @@ private Mono<StatusInfo> handleError(Throwable ex) {
     return Mono.just(StatusInfo.ofOffline(details));
 }
 ```
+
+The timeout is the configured status update timeout minus a safety margin of one second.
 
 **Status Mapping**:
 
@@ -564,6 +566,23 @@ change detection strategy. Keep this in mind when notifiers listen to status cha
 Without remapping, Spring Boot Admin also accepts arbitrary status strings from the health body (e.g. `WARMING_UP`)
 and displays them as they are.
 
+:::warning
+A custom status only reaches the top-level `status` of `/actuator/health` if the client knows its position in the status
+order. Spring Boot's `SimpleStatusAggregator` ignores every status that is not listed in
+`management.endpoint.health.status.order` (default: `DOWN, OUT_OF_SERVICE, UP, UNKNOWN`). If other health contributors
+report `UP`, the aggregate stays `UP` and the `WARMING_UP` branch above never fires. Register the status on the client:
+
+```yaml title="application.yml (client)"
+management:
+  endpoint:
+    health:
+      status:
+        order: DOWN,OUT_OF_SERVICE,WARMING_UP,UP,UNKNOWN
+```
+
+The same applies to any other custom status, such as `STARTING` in the example further below.
+:::
+
 **Client Health Indicator**:
 
 ```java
@@ -913,6 +932,10 @@ public class CustomMonitoringConfig {
 :::note
 As in [Custom Status Codes](#custom-status-codes), the remapping emits two status events per poll while the body keeps
 reporting `MAINTENANCE` or `STARTING`.
+
+For `STARTING` to appear as the top-level status, the client must also list it in
+`management.endpoint.health.status.order` (e.g. `DOWN,OUT_OF_SERVICE,STARTING,UP,UNKNOWN`), see the
+[warning above](#custom-status-codes).
 :::
 
 ---
