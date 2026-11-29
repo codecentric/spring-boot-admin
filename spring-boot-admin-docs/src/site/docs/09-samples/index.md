@@ -88,12 +88,12 @@ Most secured samples use:
 
 | Feature           | Servlet | Reactive | Eureka  | Consul  | Zookeeper | Hazelcast | Custom UI | WAR     | MCP     |
 |-------------------|---------|----------|---------|---------|-----------|-----------|-----------|---------|---------|
-| Web Stack         | Servlet | WebFlux  | Servlet | Servlet | Servlet   | Servlet   | Servlet   | Servlet | WebFlux |
-| Security          | ✅       | ✅        | ✅       | ✅       | ✅         | ✅         | -         | -       | -       |
+| Web Stack         | Servlet | WebFlux  | WebFlux | Servlet | Servlet   | Servlet   | Servlet   | Servlet | WebFlux |
+| Security          | ✅       | ✅        | ✅       | ✅       | ✅         | ✅         | -         | ✅       | -       |
 | Service Discovery | Static  | Static   | Eureka  | Consul  | Zookeeper | Static    | Static    | Static  | Static  |
 | Clustering        | -       | -        | -       | -       | -         | ✅         | -         | -       | -       |
 | Custom UI         | -       | -        | -       | -       | -         | -         | ✅         | -       | -       |
-| JMX Support       | ✅       | -        | -       | -       | -         | -         | -         | ✅       | -       |
+| JMX (Jolokia)     | ✅       | -        | -       | -       | -         | -         | -         | -       | -       |
 | Notifications     | ✅       | -        | -       | -       | -         | ✅         | -         | -       | -       |
 | MCP Server        | -       | -        | -       | -       | -         | -         | -         | -       | ✅       |
 
@@ -283,7 +283,7 @@ To add a new example there:
 
 ## See Also
 
-- [Getting Started](../02-getting-started/) - Basic setup guide
+- [Getting Started](../01-getting-started/) - Basic setup guide
 - [Server Configuration](../02-server/01-server.mdx) - Server configuration options
 - [Integration](../04-integration/) - Service discovery integration
 - [Customization](../06-customization/) - UI and server customization

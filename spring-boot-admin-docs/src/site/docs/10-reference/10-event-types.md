@@ -35,8 +35,8 @@ Typical event sequence for an instance:
 
 ```
 1. REGISTERED           → Instance first registers
-2. ENDPOINTS_DETECTED   → Actuator endpoints discovered
-3. STATUS_CHANGED       → Health status updated to UP
+2. STATUS_CHANGED       → Health status updated to UP
+3. ENDPOINTS_DETECTED   → Actuator endpoints discovered
 4. INFO_CHANGED         → Info endpoint data loaded
 5. STATUS_CHANGED       → Status changes during lifecycle
 6. REGISTRATION_UPDATED → Registration info changes (optional)
@@ -98,21 +98,31 @@ public class InstanceRegisteredEvent extends InstanceEvent {
 - Log new instance registrations
 - Trigger discovery of endpoints
 
-**Example Listener**:
+**Example Notifier**:
 
 ```java
 
 @Component
-public class RegistrationListener {
+public class RegistrationNotifier extends AbstractEventNotifier {
 
-	@EventListener
-	public void onInstanceRegistered(InstanceRegisteredEvent event) {
-		log.info("New instance registered: {} at {}",
-				event.getRegistration().getName(),
-				event.getRegistration().getServiceUrl());
+	public RegistrationNotifier(InstanceRepository repository) {
+		super(repository);
+	}
+
+	@Override
+	protected Mono<Void> doNotify(InstanceEvent event, Instance instance) {
+		return Mono.fromRunnable(() -> {
+			if (event instanceof InstanceRegisteredEvent registered) {
+				log.info("New instance registered: {} at {}",
+						registered.getRegistration().getName(),
+						registered.getRegistration().getServiceUrl());
+			}
+		});
 	}
 }
 ```
+
+Instance events are not Spring `ApplicationEvent`s, so `@EventListener` methods do not receive them. See [Listening to Events](#listening-to-events).
 
 ---
 
@@ -202,20 +212,19 @@ public class InstanceDeregisteredEvent extends InstanceEvent {
 - Log instance lifecycle
 - Trigger alerts for unexpected shutdowns
 
-**Example Listener**:
+**Example Notifier**:
 
 ```java
+@Override
+protected Mono<Void> doNotify(InstanceEvent event, Instance instance) {
+	return Mono.fromRunnable(() -> {
+		if (event instanceof InstanceDeregisteredEvent) {
+			log.info("Instance {} deregistered at version {}",
+					event.getInstance(), event.getVersion());
 
-@EventListener
-public void onInstanceDeregistered(InstanceDeregisteredEvent event) {
-	Instant timestamp = event.getTimestamp();
-	long version = event.getVersion();
-
-	log.info("Instance {} deregistered after {} events",
-			event.getInstance(), version);
-
-	// Cleanup resources
-	cleanupResourcesFor(event.getInstance());
+			cleanupResourcesFor(event.getInstance());
+		}
+	});
 }
 ```
 
@@ -256,8 +265,8 @@ public class InstanceStatusChangedEvent extends InstanceEvent {
 ```json
 {
   "instance": "abc123def456",
-  "version": 3,
-  "timestamp": "2026-02-07T10:05:00Z",
+  "version": 1,
+  "timestamp": "2026-02-07T10:00:05Z",
   "type": "STATUS_CHANGED",
   "statusInfo": {
     "status": "UP",
@@ -284,21 +293,23 @@ public class InstanceStatusChangedEvent extends InstanceEvent {
 - Trigger automated recovery
 - Update dashboards
 
-**Example Listener**:
+**Example Notifier**:
 
 ```java
+@Override
+protected Mono<Void> doNotify(InstanceEvent event, Instance instance) {
+	return Mono.fromRunnable(() -> {
+		if (event instanceof InstanceStatusChangedEvent statusChanged) {
+			StatusInfo statusInfo = statusChanged.getStatusInfo();
 
-@EventListener
-public void onStatusChanged(InstanceStatusChangedEvent event) {
-	StatusInfo statusInfo = event.getStatusInfo();
-	String status = statusInfo.getStatus();
-
-	if ("DOWN".equals(status)) {
-		alertService.sendAlert(
-				"Instance " + event.getInstance() + " is DOWN",
-				statusInfo.getDetails()
-		);
-	}
+			if ("DOWN".equals(statusInfo.getStatus())) {
+				alertService.sendAlert(
+						"Instance " + event.getInstance() + " is DOWN",
+						statusInfo.getDetails()
+				);
+			}
+		}
+	});
 }
 ```
 
@@ -331,8 +342,8 @@ List of `Endpoint` objects, each containing:
 ```json
 {
   "instance": "abc123def456",
-  "version": 1,
-  "timestamp": "2026-02-07T10:00:05Z",
+  "version": 2,
+  "timestamp": "2026-02-07T10:00:08Z",
   "type": "ENDPOINTS_DETECTED",
   "endpoints": [
     {
@@ -362,21 +373,23 @@ List of `Endpoint` objects, each containing:
 - Validate expected endpoints are present
 - Trigger custom endpoint polling
 
-**Example Listener**:
+**Example Notifier**:
 
 ```java
+@Override
+protected Mono<Void> doNotify(InstanceEvent event, Instance instance) {
+	return Mono.fromRunnable(() -> {
+		if (event instanceof InstanceEndpointsDetectedEvent detected) {
+			Endpoints endpoints = detected.getEndpoints();
 
-@EventListener
-public void onEndpointsDetected(InstanceEndpointsDetectedEvent event) {
-	Endpoints endpoints = event.getEndpoints();
+			boolean hasMetrics = endpoints.get("metrics").isPresent();
+			boolean hasLoggers = endpoints.get("loggers").isPresent();
 
-	boolean hasMetrics = endpoints.get("metrics").isPresent();
-	boolean hasLoggers = endpoints.get("loggers").isPresent();
-
-	if (hasMetrics && hasLoggers) {
-		// Enable advanced monitoring
-		advancedMonitoring.enable(event.getInstance());
-	}
+			if (hasMetrics && hasLoggers) {
+				advancedMonitoring.enable(event.getInstance());
+			}
+		}
+	});
 }
 ```
 
@@ -410,7 +423,7 @@ Map of arbitrary info data from `/actuator/info`, commonly including:
 ```json
 {
   "instance": "abc123def456",
-  "version": 2,
+  "version": 3,
   "timestamp": "2026-02-07T10:00:10Z",
   "type": "INFO_CHANGED",
   "info": {
@@ -450,8 +463,8 @@ Events are ordered by `version` number, which is monotonically increasing per in
 
 ```
 version 0: REGISTERED
-version 1: ENDPOINTS_DETECTED
-version 2: STATUS_CHANGED (to UP)
+version 1: STATUS_CHANGED (to UP)
+version 2: ENDPOINTS_DETECTED
 version 3: INFO_CHANGED
 version 4: STATUS_CHANGED (to DOWN)
 version 5: STATUS_CHANGED (to UP)
@@ -479,22 +492,35 @@ spring:
 
 ## Listening to Events
 
-### Spring Event Listener
+### Event Store Subscriber
+
+Instance events are emitted to a Reactor sink and are **not** published as Spring `ApplicationEvent`s, so
+`@EventListener` methods never receive them. Subscribe to the `InstanceEventStore` (a `Publisher<InstanceEvent>`)
+instead:
 
 ```java
 
 @Component
-public class MyEventListener {
+public class MyEventSubscriber {
 
-	@EventListener
-	public void onAnyInstanceEvent(InstanceEvent event) {
-		log.info("Event: {} for instance {} at version {}",
-				event.getType(), event.getInstance(), event.getVersion());
+	private final InstanceEventStore eventStore;
+
+	private Disposable subscription;
+
+	public MyEventSubscriber(InstanceEventStore eventStore) {
+		this.eventStore = eventStore;
 	}
 
-	@EventListener
-	public void onSpecificEvent(InstanceStatusChangedEvent event) {
-		// Handle specific event type
+	@PostConstruct
+	void subscribe() {
+		this.subscription = Flux.from(this.eventStore).subscribe((event) ->
+				log.info("Event: {} for instance {} at version {}",
+						event.getType(), event.getInstance(), event.getVersion()));
+	}
+
+	@PreDestroy
+	void unsubscribe() {
+		this.subscription.dispose();
 	}
 }
 ```
@@ -540,9 +566,9 @@ Returns Server-Sent Events (SSE) stream:
 ```
 data:{"instance":"abc123","version":0,"type":"REGISTERED",...}
 
-data:{"instance":"abc123","version":1,"type":"ENDPOINTS_DETECTED",...}
+data:{"instance":"abc123","version":1,"type":"STATUS_CHANGED",...}
 
-data:{"instance":"abc123","version":2,"type":"STATUS_CHANGED",...}
+data:{"instance":"abc123","version":2,"type":"ENDPOINTS_DETECTED",...}
 ```
 
 ## Event Filtering
@@ -551,14 +577,32 @@ Suppress notifications for specific applications or instances using `FilteringNo
 
 ```java
 
-@Bean
-public FilteringNotifier filteringNotifier(Notifier delegate,
-										   InstanceRepository repository) {
-	FilteringNotifier notifier = new FilteringNotifier(delegate, repository);
-	notifier.addFilter(new ApplicationNameNotificationFilter("my-app", Instant.now().plus(Duration.ofHours(1))));
-	return notifier;
+@Configuration(proxyBeanMethods = false)
+public class NotifierConfig {
+
+	private final InstanceRepository repository;
+
+	private final ObjectProvider<List<Notifier>> otherNotifiers;
+
+	public NotifierConfig(InstanceRepository repository, ObjectProvider<List<Notifier>> otherNotifiers) {
+		this.repository = repository;
+		this.otherNotifiers = otherNotifiers;
+	}
+
+	@Primary
+	@Bean
+	public FilteringNotifier filteringNotifier() {
+		CompositeNotifier delegate = new CompositeNotifier(this.otherNotifiers.getIfAvailable(Collections::emptyList));
+		FilteringNotifier notifier = new FilteringNotifier(delegate, this.repository);
+		notifier.addFilter(new ApplicationNameNotificationFilter("my-app", Instant.now().plus(Duration.ofHours(1))));
+		return notifier;
+	}
 }
 ```
+
+Mark the outermost notifier as `@Primary`. Otherwise Spring Boot Admin creates a `CompositeNotifier` that calls both the
+wrapped notifiers and the wrapper, so filtering is bypassed. Do not inject a plain `Notifier delegate` parameter: it is
+ambiguous when several notifiers exist and unsatisfied when none does.
 
 Available filters in `de.codecentric.boot.admin.server.notify.filter`:
 
@@ -574,15 +618,18 @@ Use `RemindingNotifier` to send periodic reminders:
 
 ```java
 
+@Primary
 @Bean(initMethod = "start", destroyMethod = "stop")
-public RemindingNotifier remindingNotifier(Notifier delegate,
-										   InstanceRepository repository) {
-	RemindingNotifier notifier = new RemindingNotifier(delegate, repository);
+public RemindingNotifier remindingNotifier() {
+	RemindingNotifier notifier = new RemindingNotifier(filteringNotifier(), this.repository);
 	notifier.setReminderPeriod(Duration.ofMinutes(10));
 	notifier.setCheckReminderInterval(Duration.ofSeconds(60));
 	return notifier;
 }
 ```
+
+This extends the `NotifierConfig` above: reminding is the outermost notifier (`@Primary`) and wraps the
+`FilteringNotifier`. Remove `@Primary` from `filteringNotifier()` when you add it.
 
 Sends reminders for instances still in non-UP status after configured period.
 

@@ -180,11 +180,11 @@ spring:
 
 **What Changed:**
 
-Spring Boot Admin 4 manages the Jolokia Spring Boot integration **`org.jolokia:jolokia-support-springboot` 2.5.x**, which supports Spring Boot 4.
+Spring Boot Admin 4 manages the Jolokia Spring Boot integration **`org.jolokia:jolokia-support-springboot` 2.6.x**, which supports Spring Boot 4.
 
 **Action Required:**
 
-- Jolokia 2.5.x is compatible with Spring Boot 4 and Spring Boot Admin 4.
+- Jolokia 2.6.x is compatible with Spring Boot 4 and Spring Boot Admin 4.
 - If you use **JMX-Bean Management**, you must add the appropriate Jolokia Spring Boot support dependency to each
   client application, matching the client's Spring Boot major version (for example, `jolokia-support-springboot`
   for Spring Boot 4+ clients and `jolokia-support-springboot3` for Spring Boot 3.x clients). For Spring Boot 2.x

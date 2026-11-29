@@ -663,5 +663,5 @@ This sample demonstrates:
 
 - [Server Configuration](../02-server/01-server.mdx)
 - [Client Registration](../03-client/20-registration.md)
-- [UI Customization](../06-customization/ui/)
+- [UI Customization](../06-customization/)
 - [Spring Security Integration](../05-security/10-server-authentication.md)

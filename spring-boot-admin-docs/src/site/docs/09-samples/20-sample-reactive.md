@@ -48,7 +48,7 @@ The application runs with the `insecure` profile by default, allowing access wit
 mvn spring-boot:run -Dspring-boot.run.profiles=secure
 ```
 
-**Login Credentials**: Configure in `application.yml` or use default Spring Security credentials
+**Login Credentials**: `user` / `password` (fixed in `application-secure.yml`)
 
 ### Change Port
 

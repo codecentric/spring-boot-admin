@@ -62,14 +62,34 @@ spring:
           health.path: /ping
           user.name: user
           user.password: password
+  profiles:
+    active:
+      - secure
 
 management:
   endpoints:
     web:
+      exposure:
+        include: "*"
       base-path: /foo
       path-mapping:
         health: /ping
+  endpoint:
+    health:
+      show-details: ALWAYS
+
+---
+spring:
+  config:
+    activate:
+      on-profile: secure
+  security:
+    user:
+      name: "user"
+      password: "password"
 ```
+
+The `secure` profile is active by default (login `user` / `password`). Use the `insecure` profile to disable authentication.
 
 ## Key Differences
 

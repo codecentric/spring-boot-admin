@@ -241,11 +241,13 @@ This is a known issue with Eureka's `DiscoveryClient` implementation - it filter
 
 This can happen with certain cloud platforms (PCF, Kubernetes) when instances share the same hostname.
 
-**Solution:** Ensure each instance has a unique instance ID:
+**Solution:** Instance IDs are a hash of the health URL (`HashingInstanceUrlIdGenerator`), so each instance needs a unique health URL. Register each instance with its own pod IP or hostname, for example:
 
 ```properties
-spring.boot.admin.client.instance.metadata.instanceId=${spring.application.name}:${random.value}
+spring.boot.admin.client.instance.service-base-url=http://${POD_IP}:${server.port}
 ```
+
+Alternatively, provide a custom `InstanceIdGenerator` bean. The `instanceId` metadata is only used by the Cloud Foundry specific generator.
 
 ---
 
@@ -309,11 +311,15 @@ public WebMvcConfigurer corsConfigurer() {
 
 By default, Spring Security's CSRF protection can block registration requests.
 
-**Solution:** Exempt the registration endpoint:
+**Solution:** Exempt the registration (`POST /instances`) and deregistration (`DELETE /instances/*`) endpoints:
 
 ```java
 http.csrf(csrf -> csrf
-    .ignoringRequestMatchers("/instances", "/actuator/**")
+    .ignoringRequestMatchers(
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+        PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+    )
 );
 ```
 

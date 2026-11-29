@@ -170,7 +170,7 @@ export default {
 
 - Access to `SBA.useApplicationStore()` for application data
 - Global SBA components (`sba-panel`, `sba-status`, `sba-tag`)
-- Reactive data from Vuex store
+- Reactive data from the application store (`useApplicationStore()`, a ref-based composable)
 - Tailwind CSS classes for styling
 
 ## Available SBA Components
@@ -208,9 +208,9 @@ const instance = applications.value
   .flatMap((application) => application.instances)
   .find((i) => i.id === instanceId);
 
-const health = await instance.fetchHealth();
-const metrics = await instance.fetchMetrics();
-const info = await instance.fetchInfo();
+const health = (await instance.fetchHealth()).data;
+const metrics = (await instance.fetchMetrics()).data;
+const info = (await instance.fetchInfo()).data;
 ```
 
 ## File Structure
@@ -247,23 +247,47 @@ spring-boot-admin-sample-custom-ui/
 ### vite.config.js
 
 ```javascript
-export default {
+import vue from "@vitejs/plugin-vue";
+import path from "path";
+import { defineConfig } from "vite";
+import { viteStaticCopy } from "vite-plugin-static-copy";
+
+export default defineConfig({
+  plugins: [
+    vue(),
+    viteStaticCopy({
+      targets: [
+        {
+          src: "src/routes.txt",
+          dest: "./",
+        },
+      ],
+    }),
+  ],
   build: {
+    target: "es2015",
+    sourcemap: true,
+    minify: false,
+    outDir: "target/dist",
     lib: {
-      entry: 'src/index.js',
-      formats: ['es'],
-      fileName: 'index'
+      entry: path.resolve(__dirname, "src/index.js"),
+      name: "CustomUi",
+      formats: ["umd"],
+      fileName: () => "custom-ui.js",
+    },
+    define: {
+      __VUE_PROD_DEVTOOLS__: process.env.NODE_ENV === "development",
     },
     rollupOptions: {
-      external: ['vue'],  // Vue provided by SBA
+      external: ["vue"],
       output: {
         globals: {
-          vue: 'Vue'
-        }
-      }
-    }
-  }
-}
+          vue: "Vue",
+        },
+      },
+    },
+  },
+});
 ```
 
 ### pom.xml (Maven Integration)
@@ -402,8 +426,8 @@ export default {
     return { cpuUsage: 0 };
   },
   async mounted() {
-    const metrics = await this.instance.fetchMetrics();
-    this.cpuUsage = metrics['process.cpu.usage'] * 100;
+    const response = await this.instance.fetchMetric('process.cpu.usage', {});
+    this.cpuUsage = response.data.measurements[0].value * 100;
   }
 }
 </script>
@@ -418,7 +442,7 @@ export default {
 
 ## Next Steps
 
-- [UI Customization Guide](../06-customization/ui/)
+- [UI Customization Guide](../06-customization/)
 - [Servlet Sample](./10-sample-servlet.md) (uses this extension)
 
 ## See Also

@@ -27,7 +27,7 @@ Base URL becomes: `http://localhost:8080/admin`
 ## Content Types
 
 - **Request**: `application/json`
-- **Response**: `application/json` or `application/hal+json`
+- **Response**: `application/json`
 - **Streaming**: `text/event-stream` (Server-Sent Events)
 
 ## Authentication
