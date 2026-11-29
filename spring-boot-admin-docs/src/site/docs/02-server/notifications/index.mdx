@@ -61,13 +61,15 @@ How to configure reminders
 ```java title="NotifierConfiguration.java"
 @Configuration
 public class NotifierConfiguration {
-    @Autowired
-    private Notifier notifier;
+    @Bean
+    public MailNotifier mailNotifier(JavaMailSender mailSender, InstanceRepository repository, TemplateEngine mailNotifierTemplateEngine) {
+        return new MailNotifier(mailSender, repository, mailNotifierTemplateEngine);
+    }
 
     @Primary
     @Bean(initMethod = "start", destroyMethod = "stop")
-    public RemindingNotifier remindingNotifier() {
-        RemindingNotifier notifier = new RemindingNotifier(notifier, repository);
+    public RemindingNotifier remindingNotifier(MailNotifier mailNotifier, InstanceRepository repository) {
+        RemindingNotifier notifier = new RemindingNotifier(mailNotifier, repository);
         notifier.setReminderPeriod(Duration.ofMinutes(10)); // (1)
         notifier.setCheckReminderInterval(Duration.ofSeconds(10)); //(2)
         return notifier;
@@ -82,12 +84,12 @@ public class NotifierConfiguration {
 
 The `FilteringNotifier` allows you to filter certain notification based on rules you can add/remove at runtime. It delegates the sending of notifications to another notifier.
 
-If you add a `FilteringNotifier` to your `ApplicationContext` a RESTful interface on `notifications/filter` gets available. The restful interface provides the following methods for getting, adding, and deleting notification filters:
+If you add a `FilteringNotifier` to your `ApplicationContext` a RESTful interface on `notifications/filters` gets available. The restful interface provides the following methods for getting, adding, and deleting notification filters:
 
-* `GET notifications/filter`
+* `GET notifications/filters`
  * Returns a list of all registered notification filters. Each containing the attributes `id`, `applicationName`, `expiry`, and `expired`.
-* `POST notifications/filters?instanceId=<yourInstanceId>&applicationName=<yourApplicationName>&ttl=<yourInstant>`
- * Posts a new notification filter for the application/instance of the given `instanceId` or `applicationName`. Either `instanceId` or `applicationName` must be set. The parameter `ttl` is optional and represents the expiration of the filter as an instant (the number of seconds from the epoch of `1970-01-01T00:00:00Z`).
+* `POST notifications/filters?instanceId=<yourInstanceId>&applicationName=<yourApplicationName>&ttl=<yourTtlInMs>`
+ * Posts a new notification filter for the application/instance of the given `instanceId` or `applicationName`. Either `instanceId` or `applicationName` must be set. The parameter `ttl` is optional and is the lifetime of the filter in milliseconds from now. If it is omitted or negative, the filter does not expire.
 * `DELETE notifications/filters/{id}`
  * Deletes the notification filter with the requested id from the filters.
 

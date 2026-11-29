@@ -40,8 +40,24 @@ public class CustomNotifier extends AbstractEventNotifier {
 
 	private static final Logger log = LoggerFactory.getLogger(CustomNotifier.class);
 
+	private String apiUrl;
+	private String apiKey;
+	private int timeout = 5000;
+
 	public CustomNotifier(InstanceRepository repository) {
 		super(repository);
+	}
+
+	public void setApiUrl(String apiUrl) {
+		this.apiUrl = apiUrl;
+	}
+
+	public void setApiKey(String apiKey) {
+		this.apiKey = apiKey;
+	}
+
+	public void setTimeout(int timeout) {
+		this.timeout = timeout;
 	}
 
 	@Override
@@ -119,7 +135,7 @@ public class WebhookNotifier extends AbstractEventNotifier {
 				.instanceName(instance.getRegistration().getName())
 				.eventType(event.getType())
 				.status(instance.getStatusInfo().getStatus())
-				.timestamp(event.getTimestamp())
+				.timestamp(event.getTimestamp().toEpochMilli())
 				.serviceUrl(instance.getRegistration().getServiceUrl())
 				.build();
 	}
@@ -290,12 +306,42 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "spring.boot.admin.notify.custom")
 public class CustomNotifierProperties {
-	private final boolean enabled = true;
+	private boolean enabled = true;
 	private String apiUrl;
 	private String apiKey;
-	private final int timeout = 5000;
+	private int timeout = 5000;
 
-	// Getters and setters
+	public boolean isEnabled() {
+		return enabled;
+	}
+
+	public void setEnabled(boolean enabled) {
+		this.enabled = enabled;
+	}
+
+	public String getApiUrl() {
+		return apiUrl;
+	}
+
+	public void setApiUrl(String apiUrl) {
+		this.apiUrl = apiUrl;
+	}
+
+	public String getApiKey() {
+		return apiKey;
+	}
+
+	public void setApiKey(String apiKey) {
+		this.apiKey = apiKey;
+	}
+
+	public int getTimeout() {
+		return timeout;
+	}
+
+	public void setTimeout(int timeout) {
+		this.timeout = timeout;
+	}
 }
 ```
 

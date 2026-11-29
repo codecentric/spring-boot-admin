@@ -188,7 +188,7 @@ When appending events, the event store checks that the version matches the expec
 The event store publishes events to subscribers, enabling reactive processing:
 
 ```java
-eventStore.subscribe(event -> {
+Flux.from(eventStore).subscribe(event -> {
     if (event instanceof InstanceStatusChangedEvent statusEvent) {
         // React to status changes
         System.out.println("Instance " + event.getInstance() +
@@ -266,7 +266,7 @@ Monitor event store health through actuator endpoints or by subscribing to event
 public class EventStoreMonitor {
 
     public EventStoreMonitor(InstanceEventStore eventStore) {
-        eventStore.subscribe(event -> {
+        Flux.from(eventStore).subscribe(event -> {
             // Log or metric collection
             log.debug("Event: {} for instance {}",
                      event.getType(), event.getInstance());

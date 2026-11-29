@@ -171,7 +171,7 @@ the properties.
 :::
 
 You can provide a default username and password by setting `spring.boot.admin.instance-auth.default-user-name` and
-`spring.boot.admin.instance-auth.default-user-password`. Optionally you can provide credentials for specific services (
+`spring.boot.admin.instance-auth.default-password`. Optionally you can provide credentials for specific services (
 by name) using the `spring.boot.admin.instance-auth.service-map.*.user-name` pattern, replacing `*` with the service
 name.
 
@@ -220,9 +220,9 @@ Some of the actuator endpoints (e.g. `/loggers`) support POST requests. When usi
 the actuator endpoints for CSRF-Protection as the Spring Boot Admin Server currently lacks support.
 
 ```java title="SecuritySecureConfig.java"
-
-@Bean
-private SecurityFilterChain filterChain(HttpSecurity http) {
-	return http.csrf(c -> c.ignoringRequestMatchers("/actuator/**")).build();
-}
+http.csrf((csrf) -> csrf
+	.ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults().matcher(this.adminServer.path("/actuator/**"))));
 ```
+
+Add this to the `csrf` configuration of the `SecurityFilterChain` shown above (and combine it with any other
+`ignoringRequestMatchers` you already use, e.g. for `/instances`).

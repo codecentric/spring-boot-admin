@@ -101,7 +101,7 @@ spring:
       client:
         instance:
           service-url: https://my-app.example.com
-          service-host-type: IP  # or CANONICAL
+          service-host-type: CANONICAL_HOST_NAME  # or IP, HOST_NAME
 ```
 
 #### Registration Interval
