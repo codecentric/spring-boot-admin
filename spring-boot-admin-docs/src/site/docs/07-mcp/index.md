@@ -410,7 +410,6 @@ The MCP starters do not bring Spring Security. Add `spring-boot-starter-security
 ```java title="SecurityConfiguration.java"
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -421,7 +420,6 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
 public class SecurityConfiguration {
 
 	@Bean
-	@Profile("secure")
 	public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
 		return http
 				.authorizeExchange((auth) -> auth
@@ -442,7 +440,18 @@ protects `/mcp`; the UI and the registration endpoint stay open. To protect the 
 [Server Authentication](../05-security/10-server-authentication.md) and the [Security](../05-security/index.md)
 overview for a complete setup.
 
-Then pass credentials in the MCP client configuration:
+Define the Basic-auth user on the server:
+
+```yaml title="application.yml"
+spring:
+  security:
+    user:
+      name: mcp
+      password: change-me
+```
+
+Then pass credentials in the MCP client configuration. `SBA_BASIC_AUTH` must contain the Base64 encoding of
+`username:password`, for example `export SBA_BASIC_AUTH=$(printf 'mcp:change-me' | base64)`:
 
 ```json title="opencode.json"
 {

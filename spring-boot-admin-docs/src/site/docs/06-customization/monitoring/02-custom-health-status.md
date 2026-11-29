@@ -62,7 +62,11 @@ private Mono<StatusInfo> handleError(Throwable ex) {
 }
 ```
 
-The timeout is the configured status update timeout minus a safety margin of one second.
+The timeout is the status interval (`spring.boot.admin.monitor.status-interval`, default `10s`) minus a safety margin of
+one second. `StatusUpdateTrigger` sets it on the `StatusUpdater` before every check, so a timeout configured on a custom
+`StatusUpdater` bean is overwritten. The properties `spring.boot.admin.monitor.default-timeout` and
+`spring.boot.admin.monitor.timeout.<endpointId>` do not change this value; they configure a separate per-request timeout
+filter for calls to the instances, so the shorter of the two limits applies.
 
 **Status Mapping**:
 
@@ -128,37 +132,12 @@ StatusInfo.valueOf("DEGRADED", Map.of("reason", "High latency"));
 
 ## Custom StatusUpdater
 
-### Example: Custom Timeout
+### Status Check Timeout
 
-```java
-package com.example.admin;
-
-import java.time.Duration;
-
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
-import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
-import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
-import de.codecentric.boot.admin.server.services.HealthGroupsCache;
-import de.codecentric.boot.admin.server.services.StatusUpdater;
-import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
-
-@Configuration
-public class StatusUpdaterConfig {
-
-    @Bean
-    public StatusUpdater statusUpdater(
-            InstanceRepository repository,
-            InstanceWebClient.Builder instanceWebClientBuilder,
-            HealthGroupsCache healthGroupsCache) {
-
-        return new StatusUpdater(repository, instanceWebClientBuilder.build(),
-                new ApiMediaTypeHandler(), healthGroupsCache)
-            .timeout(Duration.ofSeconds(30));  // Increase timeout
-    }
-}
-```
+The timeout of the status check cannot be set on the `StatusUpdater` bean: `StatusUpdateTrigger` calls
+`statusUpdater.timeout(...)` with the `spring.boot.admin.monitor.status-interval` (default `10s`) before every check,
+which overwrites any value set in your configuration. The effective timeout is therefore always the status interval
+minus one second. To allow longer health checks, raise `spring.boot.admin.monitor.status-interval`.
 
 ### Example: Custom Status Interpretation
 
@@ -859,7 +838,6 @@ public class StatusChangeLogger {
 ```java
 package com.example.admin;
 
-import java.time.Duration;
 import java.util.Map;
 
 import reactor.core.publisher.Mono;
@@ -885,8 +863,7 @@ public class CustomMonitoringConfig {
             HealthGroupsCache healthGroupsCache) {
 
         return new EnhancedStatusUpdater(repository, instanceWebClientBuilder.build(),
-                new ApiMediaTypeHandler(), healthGroupsCache)
-            .timeout(Duration.ofSeconds(15));
+                new ApiMediaTypeHandler(), healthGroupsCache);
     }
 
     static class EnhancedStatusUpdater extends StatusUpdater {
