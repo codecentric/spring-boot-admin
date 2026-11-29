@@ -25,6 +25,7 @@ as a service registry to automatically discover and monitor Spring Boot applicat
 ## Prerequisites
 
 - Java 17+, Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
 - Apache Zookeeper installed
 
 ## Running

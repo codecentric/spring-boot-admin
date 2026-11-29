@@ -26,6 +26,7 @@ high-availability setup where multiple Admin Server instances share state via Ha
 ## Prerequisites
 
 - Java 17+, Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
 
 ## Running Multiple Instances
 

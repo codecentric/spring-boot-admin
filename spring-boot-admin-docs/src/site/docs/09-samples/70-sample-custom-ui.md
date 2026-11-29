@@ -28,6 +28,7 @@ add custom views, menu items, and instance-specific endpoints to the Admin UI.
 ## Prerequisites
 
 - Java 17+, Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
 - Node.js and npm (for building UI)
 
 ## Project Structure

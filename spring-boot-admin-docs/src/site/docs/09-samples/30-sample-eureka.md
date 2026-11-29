@@ -29,6 +29,7 @@ Client.
 
 - Java 17 or higher
 - Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
 - Docker and Docker Compose (for full stack)
 - Eureka Server running (or use Docker Compose)
 

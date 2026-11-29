@@ -29,6 +29,7 @@ discover and monitor Spring Boot applications.
 
 - Java 17 or higher
 - Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
 - Consul installed and running
 
 ## Installing Consul
