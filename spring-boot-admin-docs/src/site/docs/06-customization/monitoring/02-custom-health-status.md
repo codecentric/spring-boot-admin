@@ -136,8 +136,13 @@ StatusInfo.valueOf("DEGRADED", Map.of("reason", "High latency"));
 
 The timeout of the status check cannot be set on the `StatusUpdater` bean: `StatusUpdateTrigger` calls
 `statusUpdater.timeout(...)` with the `spring.boot.admin.monitor.status-interval` (default `10s`) before every check,
-which overwrites any value set in your configuration. The effective timeout is therefore always the status interval
-minus one second. To allow longer health checks, raise `spring.boot.admin.monitor.status-interval`.
+which overwrites any value set in your configuration. The status updater's own limit is therefore the status interval
+minus one second.
+
+The request also passes through a separate per-request timeout filter, which uses
+`spring.boot.admin.monitor.timeout.<endpointId>` (for example `timeout.health`) or, if that is not set,
+`spring.boot.admin.monitor.default-timeout` (default `10s`). The shorter of the two limits applies. To allow longer
+health checks, raise `status-interval` and also `default-timeout` (or `timeout.health`).
 
 ### Example: Custom Status Interpretation
 
