@@ -174,7 +174,7 @@ spring:
       port: 8500
       discovery:
         metadata:
-          management-context-path: ${management.server.base-path:/actuator}
+          management-context-path: ${management.endpoints.web.base-path:/actuator}
           health-path: ${management.endpoints.web.path-mapping.health:health}
 
 management:
@@ -224,14 +224,14 @@ spring:
           health-path: /ping
           user-name: ${spring.security.user.name}
           user-password: ${spring.security.user.password}
-          tags-environment: production
-          tags-region: us-east-1
+          tags.environment: production
+          tags.region: us-east-1
           team: platform
 ```
 
 ### Tags
 
-Consul supports tags for grouping:
+Consul supports tags for grouping. These are Consul-side tags and are not shown as Spring Boot Admin tags; use `tags.<name>` metadata for that (see above):
 
 ```yaml title="application.yml"
 spring:
@@ -327,8 +327,7 @@ spring:
         health-check-interval: 10s
         heartbeat:
           enabled: true
-          ttl-value: 15
-          ttl-unit: s
+          ttl: 15s
 ```
 
 ## Service Filtering
@@ -345,26 +344,19 @@ spring:
 
 ### By Metadata
 
+```yaml title="application.yml (Admin Server)"
+spring:
+  boot:
+    admin:
+      discovery:
+        instances-metadata:
+          monitor: "true"
+```
+
 ```java
 @Bean
 public InstanceFilter consulInstanceFilter() {
-    return registration -> {
-        // Only monitor services with 'monitor' tag
-        Map<String, String> metadata = registration.getMetadata();
-        return "true".equals(metadata.get("monitor"));
-    };
-}
-```
-
-### By Tags
-
-```java
-@Bean
-public InstanceFilter tagBasedFilter() {
-    return registration -> {
-        String tags = registration.getMetadata().get("tags");
-        return tags != null && tags.contains("production");
-    };
+    return instance -> "true".equals(instance.getRegistration().getMetadata().get("monitor"));
 }
 ```
 
@@ -392,10 +384,11 @@ spring:
       port: 8501
       scheme: https
       tls:
-        enabled: true
-        cert-path: /path/to/cert.pem
-        key-path: /path/to/key.pem
-        ca-cert-path: /path/to/ca.pem
+        key-store-instance-type: PKCS12
+        key-store-path: /path/to/keystore.p12
+        key-store-password: ${KEY_STORE_PASSWORD}
+        certificate-path: /path/to/ca.pem
+        certificate-password: ${CERTIFICATE_PASSWORD}
 ```
 
 ## Docker Compose Example

@@ -232,10 +232,8 @@ spring:
 
 ```yaml
 spring:
-  cloud:
-    zookeeper:
-      discovery:
-        serviceName: custom-service-name
+  application:
+    name: custom-service-name
 ```
 
 ## Connection Configuration
