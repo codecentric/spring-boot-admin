@@ -400,8 +400,9 @@ public static class LdapConfig {
 `BaseLdapPathContextSource` is in `org.springframework.ldap.core.support`. Adapt the user DN pattern to your
 directory layout.
 
-Spring Security does not pick up an `AuthenticationManager` bean for a `SecurityFilterChain`. Pass it to the chain of the
-complete configuration explicitly and inject it into the `filterChain` method:
+Spring Security only falls back to an `AuthenticationManager` bean when no `UserDetailsService` or
+`AuthenticationProvider` bean defines the global `AuthenticationManager`. To be independent of that, pass it to the
+chain of the complete configuration explicitly and inject it into the `filterChain` method:
 
 ```java
 @Bean
@@ -415,8 +416,8 @@ public SecurityFilterChain filterChain(HttpSecurity http,
 ```
 
 Do not keep the in-memory `userDetailsService` bean of the complete configuration alongside the LDAP variant. Without
-`http.authenticationManager(...)`, a single `UserDetailsService` bean makes Spring Security's global
-`AuthenticationManager` authenticate against it, and the LDAP `AuthenticationManager` bean is silently ignored. Remove
+`http.authenticationManager(...)`, a single `UserDetailsService` bean defines Spring Security's global
+`AuthenticationManager`, which authenticates against it, and the LDAP `AuthenticationManager` bean is silently ignored. Remove
 the `rememberMe(...)` block as well: remember-me needs a `UserDetailsService`, and without one `http.build()` fails with
 an `IllegalStateException`. To keep remember-me, configure it with an LDAP-backed service via
 `rememberMe(r -> r.userDetailsService(...))`, for example an `LdapUserDetailsService`.
@@ -557,8 +558,10 @@ registration is rejected with `403` (or `401` when the error page itself require
 Browser requests (`Accept: text/html`) are redirected to the identity provider. Requests without `Accept: text/html`,
 such as plain `curl` or XHR calls, get `401` by design. When a UI session expires, the UI redirects to `login` relative
 to the Admin Server's context path. Without a context path this is Spring Security's generated `/login` page, which
-links to the identity provider. With `spring.boot.admin.context-path` set, it is Spring Boot Admin's own login form
-instead; users then need to reload the UI to be redirected to the identity provider.
+links to the identity provider. With `spring.boot.admin.context-path` set, the target is `<context-path>/login`, which
+Spring Security's generated login page does not serve (it only matches `/login`). The snippet above does not permit
+this path, so the request is handled like any other unauthenticated request and, for browsers, is redirected to the
+identity provider. Spring Boot Admin's own login form is not shown, because it is not permitted by this chain.
 :::
 
 ---
