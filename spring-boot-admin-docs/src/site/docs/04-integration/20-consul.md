@@ -292,7 +292,9 @@ spring:
 ```
 
 Alternatively, disable the extra registration on the client with
-`spring.cloud.service-registry.auto-registration.register-management: false`.
+`spring.cloud.service-registry.auto-registration.register-management: false`. In that case the health check of the main
+service is built from the service port, so also set the check URL explicitly, e.g.
+`spring.cloud.consul.discovery.health-check-url: http://<host>:9090/management/health`.
 
 ### Custom Health Check Path
 

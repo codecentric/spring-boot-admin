@@ -572,13 +572,16 @@ Restrict access by roles. The example uses `java.util.List` and `org.springframe
 imports of the complete configuration above. Rules are evaluated in order, so the most specific rules come first:
 `USER` is read-only, while `ADMIN` may also send state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) through the
 actuator proxy (`/instances/*/actuator/**` and `/applications/*/actuator/**`). Endpoints that expose sensitive data
-(`logfile`, `heapdump`, `threaddump`, `env`, `configprops`) are restricted to `ADMIN` even for `GET`.
+(`logfile`, `heapdump`, `threaddump`, `env`, `configprops`, including sub-paths such as `env/{name}` and
+`configprops/{prefix}`) are restricted to `ADMIN` even for `GET`.
 
 :::note
 The UI reads and writes MBean attributes and invokes operations with `POST` requests to the Jolokia endpoint
 (`/instances/*/actuator/jolokia`). With these rules the MBean attribute view therefore requires `ADMIN`; `USER` receives
 `403`. To allow `USER` to use it, permit `POST` on `*/actuator/jolokia` before the generic `POST` rule, but note that
-this also lets `USER` write MBean attributes and invoke MBean operations.
+this also lets `USER` write MBean attributes and invoke MBean operations. `GET` requests to `*/actuator/jolokia/**`
+(e.g. `jolokia/read/java.lang:type=Runtime/...`) can expose system properties and environment data, so they are
+restricted to `ADMIN` as well.
 :::
 
 ```java
@@ -616,13 +619,20 @@ public SecurityFilterChain filterChain(HttpSecurity http,
                     PathPatternRequestMatcher.withDefaults()
                         .matcher(adminServer.path("/applications/*/actuator/threaddump")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/instances/*/actuator/env")),
+                        .matcher(adminServer.path("/instances/*/actuator/env/**")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/applications/*/actuator/env")),
+                        .matcher(adminServer.path("/applications/*/actuator/env/**")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/instances/*/actuator/configprops")),
+                        .matcher(adminServer.path("/instances/*/actuator/configprops/**")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/applications/*/actuator/configprops")))
+                        .matcher(adminServer.path("/applications/*/actuator/configprops/**")))
+                .hasRole("ADMIN")
+                // Jolokia read requests can expose system properties and environment data
+                .requestMatchers(
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(HttpMethod.GET, adminServer.path("/instances/*/actuator/jolokia/**")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(HttpMethod.GET, adminServer.path("/applications/*/actuator/jolokia/**")))
                 .hasRole("ADMIN")
                 // Only ADMIN can unregister all instances of an application
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
