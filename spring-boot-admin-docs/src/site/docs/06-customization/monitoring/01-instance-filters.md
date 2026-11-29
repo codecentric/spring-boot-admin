@@ -83,7 +83,7 @@ public Mono<Instance> getInstance(InstanceId id) {
 
 - Filtered instances continue to be monitored
 - Events are still generated for filtered instances
-- Filtering only affects visibility in the UI and API
+- Filtering only affects visibility in the UI and API (queries via `InstanceRegistry`); the [MCP tools](../../07-mcp/index.md) read from the `InstanceRepository` directly and are not filtered
 
 ---
 

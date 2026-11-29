@@ -151,7 +151,25 @@ instead add the standalone `spring-boot-admin-server-mcp` module:
 
 :::
 
-### 2. Enable MCP in your configuration
+### 2. Enable the Admin Server
+
+The Spring Boot Admin server auto-configuration is only active with `@EnableAdminServer`. Without it, no
+`InstanceRepository` bean exists and the MCP tools cannot start:
+
+```java title="MyAdminServerApplication.java"
+
+@SpringBootApplication
+@EnableAdminServer
+public class MyAdminServerApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(MyAdminServerApplication.class, args);
+	}
+
+}
+```
+
+### 3. Enable MCP in your configuration
 
 ```yaml title="application.yml"
 spring:
@@ -169,7 +187,7 @@ client behind them). The MCP module depends on `spring-ai-starter-mcp-server-web
 `spring.ai.mcp.server.enabled=false` or remove the dependency.
 :::
 
-### 3. Connect your AI assistant
+### 4. Connect your AI assistant
 
 Once the server is running, point your AI tool at the MCP endpoint:
 
@@ -220,12 +238,16 @@ Add to your Claude Desktop configuration file:
 - **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 
+`claude_desktop_config.json` only supports local (stdio) servers. To reach the remote `/mcp` endpoint, either add it as
+a custom connector in Claude Desktop (**Settings → Connectors**), or bridge it with the third-party
+[`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package (requires Node.js):
+
 ```json title="claude_desktop_config.json"
 {
   "mcpServers": {
     "spring-boot-admin": {
-      "type": "streamableHttp",
-      "url": "http://localhost:8080/mcp"
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8080/mcp"]
     }
   }
 }
@@ -241,7 +263,7 @@ Add to your project or global MCP configuration:
 {
   "mcpServers": {
     "spring-boot-admin": {
-      "type": "streamableHttp",
+      "type": "http",
       "url": "http://localhost:8080/mcp"
     }
   }
@@ -256,8 +278,7 @@ Add to your Cursor MCP settings (`~/.cursor/mcp.json`):
 {
   "mcpServers": {
     "spring-boot-admin": {
-      "url": "http://localhost:8080/mcp",
-      "type": "streamableHttp"
+      "url": "http://localhost:8080/mcp"
     }
   }
 }
@@ -352,7 +373,7 @@ Certain tools require additional setup in the monitored applications:
 | `refresh-configuration`                            | Spring Cloud Context on classpath (`spring-cloud-starter`); `refresh` endpoint exposed                                                             |
 | `list-loggers` / `get-logger` / `set-logger-level` | `loggers` actuator endpoint exposed                                                                                                                |
 | `get-thread-dump`                                  | `threaddump` actuator endpoint exposed                                                                                                             |
-| `get-http-exchanges`                               | `management.httpexchanges.recording.enabled=true`; `httpexchanges` actuator endpoint exposed (Spring Boot 3.x)                                     |
+| `get-http-exchanges`                               | An `HttpExchangeRepository` bean (e.g. `InMemoryHttpExchangeRepository`); `httpexchanges` actuator endpoint exposed |
 | `get-scheduled-tasks`                              | `scheduledtasks` actuator endpoint exposed                                                                                                         |
 | `list-caches`                                      | `caches` actuator endpoint exposed; application must use Spring's cache abstraction                                                                |
 | `list-beans`                                       | `beans` actuator endpoint exposed                                                                                                                  |
@@ -373,6 +394,11 @@ logging:
   file:
     name: "logs/my-application.log"
 ```
+
+:::note
+The MCP tools read instances directly from the `InstanceRepository`, so an `InstanceFilter` does **not** hide instances
+from MCP tools.
+:::
 
 ## Security
 
