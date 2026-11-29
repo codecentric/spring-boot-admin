@@ -33,32 +33,35 @@ graph TD
 
 By default, Admin Server uses a **ChainingStrategy** that:
 
-1. First tries **QueryIndexEndpointStrategy** (Spring Boot 2.x+ with `/actuator` index)
-2. Falls back to **ProbeEndpointsStrategy** (Spring Boot 1.x or if index query fails)
+1. First tries **QueryIndexEndpointStrategy** (actuator index at the management URL)
+2. Falls back to **ProbeEndpointsStrategy** (if the index query yields no endpoints)
+
+The strategy is not a bean of its own. `AdminServerAutoConfiguration` builds the chain inline inside the `EndpointDetector` bean:
 
 **AdminServerAutoConfiguration.java**:
 
 ```java
 @Bean
 @ConditionalOnMissingBean
-public EndpointDetectionStrategy endpointDetectionStrategy(
-        InstanceWebClient instanceWebClient,
-        AdminServerProperties adminServerProperties,
-        ApiMediaTypeHandler apiMediaTypeHandler) {
-
-    return new ChainingStrategy(
-        new QueryIndexEndpointStrategy(instanceWebClient, apiMediaTypeHandler),
-        new ProbeEndpointsStrategy(instanceWebClient,
-            adminServerProperties.getProbedEndpoints())
-    );
+public EndpointDetector endpointDetector(InstanceRepository instanceRepository,
+        InstanceWebClient.Builder instanceWebClientBuilder) {
+    InstanceWebClient instanceWebClient = instanceWebClientBuilder.build();
+    ChainingStrategy strategy = new ChainingStrategy(
+        new QueryIndexEndpointStrategy(instanceWebClient, new ApiMediaTypeHandler()),
+        new ProbeEndpointsStrategy(instanceWebClient, this.adminServerProperties.getProbedEndpoints()));
+    return new EndpointDetector(instanceRepository, strategy);
 }
 ```
+
+To use a different strategy, define your own `EndpointDetector` bean (the auto-configured one backs off via `@ConditionalOnMissingBean`). A bean of type `EndpointDetectionStrategy` alone is **not** picked up. `InstanceWebClient` itself is not a bean, inject `InstanceWebClient.Builder` and call `build()`; `ApiMediaTypeHandler` is not a bean either, create it with `new`.
 
 ---
 
 ## QueryIndexEndpointStrategy
 
-Queries the actuator index at `/actuator` to discover endpoints.
+Queries the actuator index at the instance's management URL (usually `/actuator`) to discover endpoints.
+
+The query is skipped (the next strategy is used) if the instance has no `managementUrl` or if `managementUrl` equals `serviceUrl`. It also yields no endpoints, and the chain falls back, when the response is not 2xx, has a content type that is not an actuator/JSON media type, contains no usable links, or has a malformed body. Transport errors (e.g. connection refused, timeout) are **not** swallowed: they propagate and the chain does not fall back to probing for that detection run.
 
 ### How It Works
 
@@ -108,8 +111,9 @@ package com.example.admin;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
-import de.codecentric.boot.admin.server.services.endpoints.EndpointDetectionStrategy;
+import de.codecentric.boot.admin.server.services.EndpointDetector;
 import de.codecentric.boot.admin.server.services.endpoints.QueryIndexEndpointStrategy;
 import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
 
@@ -117,11 +121,13 @@ import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
 public class EndpointDetectionConfig {
 
     @Bean
-    public EndpointDetectionStrategy endpointDetectionStrategy(
-            InstanceWebClient instanceWebClient,
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+    public EndpointDetector endpointDetector(
+            InstanceRepository instanceRepository,
+            InstanceWebClient.Builder instanceWebClientBuilder) {
 
-        return new QueryIndexEndpointStrategy(instanceWebClient, apiMediaTypeHandler);
+        InstanceWebClient instanceWebClient = instanceWebClientBuilder.build();
+        return new EndpointDetector(instanceRepository,
+            new QueryIndexEndpointStrategy(instanceWebClient, new ApiMediaTypeHandler()));
     }
 }
 ```
@@ -190,7 +196,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import de.codecentric.boot.admin.server.config.AdminServerProperties;
-import de.codecentric.boot.admin.server.services.endpoints.EndpointDetectionStrategy;
+import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
+import de.codecentric.boot.admin.server.services.EndpointDetector;
 import de.codecentric.boot.admin.server.services.endpoints.ProbeEndpointsStrategy;
 import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
 
@@ -198,14 +205,14 @@ import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
 public class EndpointDetectionConfig {
 
     @Bean
-    public EndpointDetectionStrategy endpointDetectionStrategy(
-            InstanceWebClient instanceWebClient,
+    public EndpointDetector endpointDetector(
+            InstanceRepository instanceRepository,
+            InstanceWebClient.Builder instanceWebClientBuilder,
             AdminServerProperties properties) {
 
-        return new ProbeEndpointsStrategy(
-            instanceWebClient,
-            properties.getProbedEndpoints()
-        );
+        InstanceWebClient instanceWebClient = instanceWebClientBuilder.build();
+        return new EndpointDetector(instanceRepository,
+            new ProbeEndpointsStrategy(instanceWebClient, properties.getProbedEndpoints()));
     }
 }
 ```
@@ -233,7 +240,7 @@ ChainingStrategy(
 )
 ```
 
-If first strategy returns empty, tries next strategy.
+If a strategy returns empty, the next strategy is tried.
 
 ### Custom Chaining
 
@@ -244,9 +251,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import de.codecentric.boot.admin.server.config.AdminServerProperties;
+import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
+import de.codecentric.boot.admin.server.services.EndpointDetector;
 import de.codecentric.boot.admin.server.services.endpoints.ChainingStrategy;
-import de.codecentric.boot.admin.server.services.endpoints.EndpointDetectionStrategy;
 import de.codecentric.boot.admin.server.services.endpoints.ProbeEndpointsStrategy;
 import de.codecentric.boot.admin.server.services.endpoints.QueryIndexEndpointStrategy;
 import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
@@ -255,16 +263,18 @@ import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
 public class EndpointDetectionConfig {
 
     @Bean
-    public EndpointDetectionStrategy endpointDetectionStrategy(
-            InstanceWebClient instanceWebClient,
-            AdminServerProperties properties,
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+    public EndpointDetector endpointDetector(
+            InstanceRepository instanceRepository,
+            InstanceWebClient.Builder instanceWebClientBuilder,
+            AdminServerProperties properties) {
 
-        return new ChainingStrategy(
-            new QueryIndexEndpointStrategy(instanceWebClient, apiMediaTypeHandler),
+        InstanceWebClient instanceWebClient = instanceWebClientBuilder.build();
+        ChainingStrategy strategy = new ChainingStrategy(
+            new QueryIndexEndpointStrategy(instanceWebClient, new ApiMediaTypeHandler()),
             new ProbeEndpointsStrategy(instanceWebClient, properties.getProbedEndpoints()),
-            new CustomEndpointStrategy()  // Your custom strategy as last resort
+            new CustomEndpointStrategy()
         );
+        return new EndpointDetector(instanceRepository, strategy);
     }
 }
 ```
@@ -351,11 +361,13 @@ spring:
 
 ```java
 @Bean
-public EndpointDetectionStrategy endpointDetectionStrategy() {
-    return new ChainingStrategy(
+public EndpointDetector endpointDetector(InstanceRepository instanceRepository,
+        InstanceWebClient.Builder instanceWebClientBuilder) {
+    InstanceWebClient instanceWebClient = instanceWebClientBuilder.build();
+    return new EndpointDetector(instanceRepository, new ChainingStrategy(
         new MetadataEndpointStrategy(),
-        new QueryIndexEndpointStrategy(...)
-    );
+        new QueryIndexEndpointStrategy(instanceWebClient, new ApiMediaTypeHandler())
+    ));
 }
 ```
 
@@ -519,11 +531,12 @@ public class DiscoveryServiceEndpointStrategy implements EndpointDetectionStrate
 
 ### When Detection Occurs
 
-Endpoints are detected:
+Endpoint detection is triggered by the `EndpointDetectionTrigger`, which listens for:
 
-1. **After instance registration** (InstanceRegisteredEvent)
-2. **When endpoints are first accessed** (if not yet detected)
-3. **Periodically** (can be triggered manually)
+1. `InstanceStatusChangedEvent`
+2. `InstanceRegistrationUpdatedEvent`
+
+Detection is not run on `InstanceRegisteredEvent` itself (a freshly registered instance is detected once its status changes), not lazily when endpoints are accessed, and not periodically. A failed detection is not retried until the next of those events; you can trigger it manually:
 
 ### Trigger Manual Detection
 
@@ -602,23 +615,22 @@ spring:
         - info
         - metrics
         - env
-        - trace:httptrace
-        - dump:threaddump
+        - httptrace:trace
+        - threaddump:dump
 ```
 
 **Strategy**:
 
 ```java
 @Bean
-public EndpointDetectionStrategy endpointDetectionStrategy(
-        InstanceWebClient instanceWebClient,
+public EndpointDetector endpointDetector(
+        InstanceRepository instanceRepository,
+        InstanceWebClient.Builder instanceWebClientBuilder,
         AdminServerProperties properties) {
 
     // Only use probing for legacy apps
-    return new ProbeEndpointsStrategy(
-        instanceWebClient,
-        properties.getProbedEndpoints()
-    );
+    return new EndpointDetector(instanceRepository,
+        new ProbeEndpointsStrategy(instanceWebClientBuilder.build(), properties.getProbedEndpoints()));
 }
 ```
 
@@ -628,17 +640,18 @@ public EndpointDetectionStrategy endpointDetectionStrategy(
 
 ```java
 @Bean
-public EndpointDetectionStrategy endpointDetectionStrategy(
-        InstanceWebClient instanceWebClient,
-        AdminServerProperties properties,
-        ApiMediaTypeHandler apiMediaTypeHandler) {
+public EndpointDetector endpointDetector(
+        InstanceRepository instanceRepository,
+        InstanceWebClient.Builder instanceWebClientBuilder,
+        AdminServerProperties properties) {
 
-    return new ChainingStrategy(
+    InstanceWebClient instanceWebClient = instanceWebClientBuilder.build();
+    return new EndpointDetector(instanceRepository, new ChainingStrategy(
         // Try modern Spring Boot 2.x+ first
-        new QueryIndexEndpointStrategy(instanceWebClient, apiMediaTypeHandler),
+        new QueryIndexEndpointStrategy(instanceWebClient, new ApiMediaTypeHandler()),
         // Fall back to probing for legacy apps
         new ProbeEndpointsStrategy(instanceWebClient, properties.getProbedEndpoints())
-    );
+    ));
 }
 ```
 
@@ -773,10 +786,11 @@ logging:
 
 ```java
 @Bean
-public EndpointDetectionStrategy endpointDetectionStrategy(
-        InstanceWebClient instanceWebClient,
-        ApiMediaTypeHandler apiMediaTypeHandler) {
-    return new QueryIndexEndpointStrategy(instanceWebClient, apiMediaTypeHandler);
+public EndpointDetector endpointDetector(
+        InstanceRepository instanceRepository,
+        InstanceWebClient.Builder instanceWebClientBuilder) {
+    return new EndpointDetector(instanceRepository,
+        new QueryIndexEndpointStrategy(instanceWebClientBuilder.build(), new ApiMediaTypeHandler()));
 }
 ```
 
@@ -821,9 +835,11 @@ import reactor.core.publisher.Mono;
 
 import de.codecentric.boot.admin.server.config.AdminServerProperties;
 import de.codecentric.boot.admin.server.domain.entities.Instance;
+import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 import de.codecentric.boot.admin.server.domain.values.Endpoint;
 import de.codecentric.boot.admin.server.domain.values.Endpoints;
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
+import de.codecentric.boot.admin.server.services.EndpointDetector;
 import de.codecentric.boot.admin.server.services.endpoints.ChainingStrategy;
 import de.codecentric.boot.admin.server.services.endpoints.EndpointDetectionStrategy;
 import de.codecentric.boot.admin.server.services.endpoints.ProbeEndpointsStrategy;
@@ -834,19 +850,20 @@ import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
 public class EndpointDetectionConfig {
 
     @Bean
-    public EndpointDetectionStrategy endpointDetectionStrategy(
-            InstanceWebClient instanceWebClient,
-            AdminServerProperties properties,
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+    public EndpointDetector endpointDetector(
+            InstanceRepository instanceRepository,
+            InstanceWebClient.Builder instanceWebClientBuilder,
+            AdminServerProperties properties) {
 
-        return new ChainingStrategy(
+        InstanceWebClient instanceWebClient = instanceWebClientBuilder.build();
+        return new EndpointDetector(instanceRepository, new ChainingStrategy(
             // 1. Try metadata-based detection
             new MetadataEndpointStrategy(),
             // 2. Try standard actuator index query
-            new QueryIndexEndpointStrategy(instanceWebClient, apiMediaTypeHandler),
+            new QueryIndexEndpointStrategy(instanceWebClient, new ApiMediaTypeHandler()),
             // 3. Fall back to probing
             new ProbeEndpointsStrategy(instanceWebClient, properties.getProbedEndpoints())
-        );
+        ));
     }
 
     /**
