@@ -576,12 +576,14 @@ actuator proxy (`/instances/*/actuator/**` and `/applications/*/actuator/**`). E
 `configprops/{prefix}`) are restricted to `ADMIN` even for `GET`.
 
 :::note
-The UI reads and writes MBean attributes and invokes operations with `POST` requests to the Jolokia endpoint
-(`/instances/*/actuator/jolokia`). With these rules the MBean attribute view therefore requires `ADMIN`; `USER` receives
-`403`. To allow `USER` to use it, permit `POST` on `*/actuator/jolokia` before the generic `POST` rule, but note that
-this also lets `USER` write MBean attributes and invoke MBean operations. `GET` requests to `*/actuator/jolokia/**`
-(e.g. `jolokia/read/java.lang:type=Runtime/...`) can expose system properties and environment data, so they are
-restricted to `ADMIN` as well.
+The whole Jolokia / MBeans view requires `ADMIN` with these rules. The UI loads the MBean tree with
+`GET /instances/*/actuator/jolokia/list` and reads and writes MBean attributes and invokes operations with `POST`
+requests to `/instances/*/actuator/jolokia`. Both are blocked for `USER`, who receives `403`. `GET` requests to
+`*/actuator/jolokia/**` (e.g. `jolokia/read/java.lang:type=Runtime/...`) can expose system properties and environment
+data, so they are restricted to `ADMIN`. Permitting only `POST` for `USER` is not enough, because the tree load would
+still fail. Granting `USER` access to the view would require permitting both `GET */actuator/jolokia/list` and
+`POST */actuator/jolokia` before the ADMIN-only rules, and it would let `USER` write MBean attributes and invoke MBean
+operations.
 :::
 
 ```java

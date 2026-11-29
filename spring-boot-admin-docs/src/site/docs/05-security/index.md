@@ -214,10 +214,11 @@ requests, logout and `POST /instances` fail with `403`. Use the
 
 **Goal**: Different roles for read-only (`USER`) and admin (`ADMIN`) users. `USER` can view most things but cannot send
 state-changing requests through the actuator proxy, delete applications or read sensitive actuator endpoints (`logfile`,
-`heapdump`, `threaddump`, `env`, `configprops`). The MBean attribute view uses `POST` requests to the Jolokia endpoint and
-therefore requires `ADMIN` as well; permitting `POST` on `*/actuator/jolokia` for `USER` would also let `USER` write MBean
-attributes and invoke MBean operations. `GET` requests to `*/actuator/jolokia/**` can expose system properties and
-environment data and are restricted to `ADMIN` as well. The `CLIENT` user is for registering Spring Boot Admin Clients.
+`heapdump`, `threaddump`, `env`, `configprops`). The whole Jolokia / MBeans view requires `ADMIN` as well: the UI loads
+the MBean tree with `GET .../jolokia/list` and reads or writes attributes with `POST`. Permitting only `POST` for `USER`
+is not enough, and permitting both would let `USER` write MBean attributes and invoke MBean operations. `GET` requests to
+`*/actuator/jolokia/**` can expose system properties and environment data and are restricted to `ADMIN`. The `CLIENT`
+user is for registering Spring Boot Admin Clients.
 
 ```java
 @Configuration
