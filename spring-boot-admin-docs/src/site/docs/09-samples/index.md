@@ -200,6 +200,7 @@ Some samples include Docker Compose configurations:
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-eureka
+mvn clean package -DskipTests
 docker-compose up
 ```
 

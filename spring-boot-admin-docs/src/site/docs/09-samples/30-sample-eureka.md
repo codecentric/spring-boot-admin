@@ -75,8 +75,11 @@ Access Admin UI at: `http://localhost:8080`
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-eureka
+mvn clean package -DskipTests
 docker-compose up
 ```
+
+The admin image is built from `target/spring-boot-admin-sample-eureka.jar`, so the jar must be built first.
 
 This starts:
 
@@ -96,8 +99,7 @@ This starts:
 ### Change Eureka URL
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.arguments=\
-  --eureka.client.serviceUrl.defaultZone=http://other-eureka:8761/eureka/
+mvn spring-boot:run -Dspring-boot.run.arguments="--eureka.client.serviceUrl.defaultZone=http://other-eureka:8761/eureka/"
 ```
 
 Or set environment variable:
@@ -367,6 +369,7 @@ services:
 ### Start Stack
 
 ```bash
+mvn clean package -DskipTests
 docker-compose up
 ```
 

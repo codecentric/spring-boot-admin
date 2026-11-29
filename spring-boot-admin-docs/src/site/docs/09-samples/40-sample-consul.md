@@ -86,8 +86,7 @@ Access Admin UI at: `http://localhost:8080`
 ### With Different Consul Host
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.arguments=\
-  --spring.cloud.consul.host=consul-server
+mvn spring-boot:run -Dspring-boot.run.arguments="--spring.cloud.consul.host=consul-server"
 ```
 
 ### Insecure Mode

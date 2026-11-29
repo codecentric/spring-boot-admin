@@ -25,7 +25,7 @@ self-monitoring.
 - Custom notifier implementation
 - HTTP exchange tracking
 - Audit event logging
-- Session persistence with JDBC
+- JDBC-backed sessions (in-memory HSQL database in the sample)
 - Custom actuator endpoint
 - JMX support via Jolokia
 
@@ -450,7 +450,7 @@ spring:
 
 ## Session Management
 
-The sample uses JDBC-based session persistence:
+The sample stores sessions via JDBC, but in an in-memory HSQL database, so sessions are lost on restart:
 
 ```java
 @Bean
@@ -464,9 +464,11 @@ public EmbeddedDatabase dataSource() {
 
 **Benefits**:
 
-- Session persistence across restarts
+- Session persistence across restarts when backed by an external database (not the in-memory HSQL database used in the sample)
 - Support for clustered deployments
 - Built-in session cleanup
+
+To keep sessions across restarts, configure an external database instead of the embedded one.
 
 ## Testing the Sample
 
