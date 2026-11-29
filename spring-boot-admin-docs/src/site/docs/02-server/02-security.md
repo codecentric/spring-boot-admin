@@ -271,13 +271,15 @@ Consul does not allow dots (".") in metadata keys, use dashes instead.
 
 ## CSRF on Actuator Endpoints
 
-Some of the actuator endpoints (e.g. `/loggers`) support POST requests. When using Spring Security you need to ignore
-the actuator endpoints for CSRF-Protection as the Spring Boot Admin Server currently lacks support.
+Some of the actuator endpoints (e.g. `/loggers`) support POST requests. Ignoring `/actuator/**` for CSRF protection
+only applies to the Admin Server's own actuator, for example when it is called by tools that do not send a CSRF token.
+The client endpoints that the UI proxies under `/instances/*/actuator/**` are not matched by `/actuator/**` and need no
+exemption: the UI sends the CSRF token from the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header.
 
 ```java title="SecuritySecureConfig.java"
 http.csrf((csrf) -> csrf
 	.ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults().matcher(this.adminServer.path("/actuator/**"))));
 ```
 
-Add this to the `csrf` configuration of the `SecurityFilterChain` shown above (and combine it with any other
+Optionally add this to the `csrf` configuration of the `SecurityFilterChain` shown above (and combine it with any other
 `ignoringRequestMatchers` you already use, e.g. for `/instances`).

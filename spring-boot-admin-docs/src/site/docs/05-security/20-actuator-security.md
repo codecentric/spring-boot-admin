@@ -73,19 +73,12 @@ spring:
             user.password: ${ACTUATOR_PASSWORD}
 ```
 
-### 3. Server: Enable Instance Authentication
+### 3. Server: Instance Authentication
 
-**application.yml**:
-
-```yaml
-spring:
-  boot:
-    admin:
-      instance-auth:
-        enabled: true
-```
-
-The Admin Server will automatically use credentials from instance metadata to access actuator endpoints.
+No server configuration is needed for metadata credentials. The Admin Server automatically uses credentials from
+instance metadata to access actuator endpoints. `spring.boot.admin.instance-auth.enabled` defaults to `true` and only
+governs the property-based credentials (`default-user-name`, `default-password` and `service-map`); metadata
+credentials are used even if it is `false`.
 
 ---
 
@@ -214,6 +207,11 @@ public class ActuatorSecurityConfig {
 
         return new InMemoryUserDetailsManager(actuator);
     }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
 }
 
 @Configuration
@@ -296,20 +294,17 @@ the endpoints on port 8081 really require credentials.
 
 ## Server Configuration
 
-### Enable Instance Authentication
-
-```yaml
-spring:
-  boot:
-    admin:
-      instance-auth:
-        enabled: true
-```
+### Instance Authentication
 
 Admin Server will:
 
 1. Check instance metadata for `user.name` and `user.password`
-2. Use these credentials to access actuator endpoints via HTTP Basic
+2. If absent, use the credentials from `service-map` for the service name, then `default-user-name` and
+   `default-password`
+3. Use these credentials to access actuator endpoints via HTTP Basic
+
+`spring.boot.admin.instance-auth.enabled` defaults to `true`. It only governs the property-based credentials
+(`default-user-name`, `default-password`, `service-map`); metadata credentials are used even if it is `false`.
 
 ### Default Credentials
 

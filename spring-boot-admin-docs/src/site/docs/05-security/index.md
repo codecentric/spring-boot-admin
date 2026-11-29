@@ -146,16 +146,9 @@ management:
         include: "*"
 ```
 
-**Server Configuration**:
-
-```yaml
-spring:
-  boot:
-    admin:
-      instance-auth:
-        enabled: true
-        # Credentials from instance metadata
-```
+**Server Configuration**: No additional configuration is needed. The Admin Server uses the credentials from the
+instance metadata. (`spring.boot.admin.instance-auth.enabled` defaults to `true` and only governs the property-based
+credentials `default-user-name`, `default-password` and `service-map`.)
 
 ---
 
@@ -212,7 +205,10 @@ spring:
       password: password
 ```
 
-No actuator security needed in development.
+No actuator security needed in development. Note that this setup does not support client registration or the full UI:
+Spring Boot's default filter chain enforces CSRF without issuing the `XSRF-TOKEN` cookie the UI reads, so UI `POST`
+requests, logout and `POST /instances` fail with `403`. Use the
+[complete configuration](./10-server-authentication.md#complete-security-configuration) for a working setup.
 
 ### Scenario 2: Production with Role-Based Access
 

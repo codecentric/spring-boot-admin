@@ -57,9 +57,10 @@ This provides:
 - Single user with username `admin`
 
 :::warning
-With only this default configuration, Spring Security enforces CSRF protection on `POST /instances`, so clients cannot
-register (`403 Forbidden`). Exempt the registration endpoints as shown in
-[Complete Security Configuration](#complete-security-configuration).
+This setup is only suitable for a quick look and does not support client registration or the full UI. Spring Boot's
+default filter chain enforces CSRF protection without issuing the `XSRF-TOKEN` cookie that the UI reads, so UI `POST`
+requests and logout fail with `403 Forbidden`, and clients cannot register via `POST /instances`. Use the
+[Complete Security Configuration](#complete-security-configuration) instead.
 :::
 
 ### 3. Access the UI
@@ -363,10 +364,23 @@ CREATE UNIQUE INDEX ix_auth_username ON authorities (username, authority);
 
 ### LDAP Authentication
 
-Authenticate against an LDAP server. Add `spring-boot-starter-ldap` and keep the `SecurityFilterChain` of the
+Authenticate against an LDAP server. Add `spring-boot-starter-ldap` and `org.springframework.security:spring-security-ldap`
+(which provides `BindAuthenticator` and `DefaultSpringSecurityContextSource`; `spring-boot-starter-ldap` does not
+include it) and keep the `SecurityFilterChain` of the
 [complete configuration](#complete-security-configuration), including its CSRF handling. With the properties below,
 Spring Boot's `LdapAutoConfiguration` creates a `ContextSource` for your LDAP server, which the
 `AuthenticationManager` uses to bind users:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-ldap</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.security</groupId>
+    <artifactId>spring-security-ldap</artifactId>
+</dependency>
+```
 
 ```java
 @Configuration
@@ -397,8 +411,8 @@ spring:
     password: ${LDAP_PASSWORD}
 ```
 
-For local development and tests, you can instead start an embedded LDAP server (requires UnboundID on the
-classpath). Define this bean **instead of** relying on `spring.ldap.*`; the `spring.ldap.*` properties are then not
+For local development and tests, you can instead start an embedded LDAP server (requires
+`com.unboundid:unboundid-ldapsdk` on the classpath). Define this bean **instead of** relying on `spring.ldap.*`; the `spring.ldap.*` properties are then not
 used:
 
 ```java
@@ -443,7 +457,8 @@ spring:
             issuer-uri: https://keycloak.company.com/realms/main
 ```
 
-**Security Configuration**:
+**Security Configuration** (`jakarta.servlet.DispatcherType` must be imported, in addition to the imports of the
+[complete configuration](#complete-security-configuration)):
 
 ```java
 @Bean
@@ -454,6 +469,8 @@ public SecurityFilterChain filterChain(HttpSecurity http,
             .requestMatchers(PathPatternRequestMatcher.withDefaults()
                 .matcher(adminServer.path("/assets/**")))
             .permitAll()
+            // Async dispatches are already authorized (spring-security#11027)
+            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
             .anyRequest().authenticated()
         )
         // No custom loginPage: Spring Security redirects browsers to the IdP.

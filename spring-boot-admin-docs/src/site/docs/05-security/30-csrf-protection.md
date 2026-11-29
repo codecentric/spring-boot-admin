@@ -18,7 +18,7 @@ Spring Boot Admin Server needs CSRF protection for the web UI, but must exempt c
 
 ```mermaid
 graph TB
-    A["**Browser Admin UI**<br/>• Sends CSRF token in requests<br/>• Token stored in XSRF-TOKEN cookie<br/>• Angular/React reads cookie and sends X-XSRF-TOKEN header"] --> B["**Spring Boot Admin Server**<br/>• Validates CSRF token for UI requests<br/>• Exempts /instances endpoint client registration<br/>• Exempts /actuator/** health checks"]
+    A["**Browser Admin UI**<br/>• Sends CSRF token in requests<br/>• Token stored in XSRF-TOKEN cookie<br/>• Angular/React reads cookie and sends X-XSRF-TOKEN header"] --> B["**Spring Boot Admin Server**<br/>• Validates CSRF token for UI requests<br/>• Exempts /instances endpoint client registration<br/>• Exempts the server's own /actuator/**"]
     C["**Client Application**<br/>• Registers without CSRF token<br/>• Uses HTTP POST to /instances"] --> B
 ```
 
@@ -326,6 +326,10 @@ session cookie (e.g. `server.servlet.session.cookie.same-site=lax`). Prefer sepa
 
 - Admin Server's own health checks
 - Load balancers, monitoring tools access these
+
+This exemption only covers the Admin Server's **own** actuator. The client actuator endpoints that the UI proxies under
+`/instances/*/actuator/**` are not matched by `/actuator/**` and need no exemption: the UI sends the CSRF token
+from the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header (see [Testing CSRF Protection](#testing-csrf-protection)).
 
 :::warning
 The exemption applies to all methods, including state-changing actuator endpoints (e.g. `POST /actuator/loggers/*`,
