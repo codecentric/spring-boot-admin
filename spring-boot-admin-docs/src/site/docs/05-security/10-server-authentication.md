@@ -367,9 +367,9 @@ CREATE UNIQUE INDEX ix_auth_username ON authorities (username, authority);
 Authenticate against an LDAP server. Add `spring-boot-starter-ldap` and `org.springframework.security:spring-security-ldap`
 (which provides `BindAuthenticator` and `DefaultSpringSecurityContextSource`; `spring-boot-starter-ldap` does not
 include it) and keep the `SecurityFilterChain` of the
-[complete configuration](#complete-security-configuration), including its CSRF handling. With the properties below,
-Spring Boot's `LdapAutoConfiguration` creates a `ContextSource` for your LDAP server, which the
-`AuthenticationManager` uses to bind users:
+[complete configuration](#complete-security-configuration), including its CSRF handling, with the changes described
+below. With the properties below, Spring Boot's `LdapAutoConfiguration` creates a `ContextSource` for your LDAP server,
+which the `AuthenticationManager` uses to bind users:
 
 ```xml
 <dependency>
@@ -399,6 +399,28 @@ public static class LdapConfig {
 `LdapBindAuthenticationManagerFactory` is in `org.springframework.security.config.ldap` and
 `BaseLdapPathContextSource` is in `org.springframework.ldap.core.support`. Adapt the user DN pattern to your
 directory layout.
+
+Spring Security does not pick up an `AuthenticationManager` bean for a `SecurityFilterChain`. Pass it to the chain of the
+complete configuration explicitly and inject it into the `filterChain` method:
+
+```java
+@Bean
+public SecurityFilterChain filterChain(HttpSecurity http,
+                                       AdminServerProperties adminServer,
+                                       AuthenticationManager ldapAuthManager) throws Exception {
+    http.authenticationManager(ldapAuthManager);
+    // ... authorizeHttpRequests, formLogin, logout, httpBasic and csrf as in the complete configuration
+    return http.build();
+}
+```
+
+Do not keep the in-memory `userDetailsService` bean of the complete configuration alongside the LDAP variant. Without
+`http.authenticationManager(...)`, a single `UserDetailsService` bean makes Spring Security's global
+`AuthenticationManager` authenticate against it, and the LDAP `AuthenticationManager` bean is silently ignored. Remove
+the `rememberMe(...)` block as well: remember-me needs a `UserDetailsService`, and without one `http.build()` fails with
+an `IllegalStateException`. To keep remember-me, configure it with an LDAP-backed service via
+`rememberMe(r -> r.userDetailsService(...))`, for example an `LdapUserDetailsService`.
+Spring Boot Admin Clients that register with HTTP Basic must then exist in LDAP too.
 
 **Configuration**:
 
@@ -556,6 +578,8 @@ public SecurityFilterChain filterChain(HttpSecurity http,
             .requestMatchers(PathPatternRequestMatcher.withDefaults()
                 .matcher(adminServer.path("/login")))
             .permitAll()
+            // Async dispatches are already authorized (spring-security#11027)
+            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
             // Only ADMIN can delete instances
             .requestMatchers(PathPatternRequestMatcher.withDefaults()
                 .matcher(DELETE, adminServer.path("/instances/*")))
@@ -564,7 +588,6 @@ public SecurityFilterChain filterChain(HttpSecurity http,
             .requestMatchers(PathPatternRequestMatcher.withDefaults()
                 .matcher(adminServer.path("/instances/*/actuator/logfile")))
             .hasRole("ADMIN")
-            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
             // USER and ADMIN can view everything else
             .anyRequest().hasAnyRole("USER", "ADMIN")
         )

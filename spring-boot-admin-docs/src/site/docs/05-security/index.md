@@ -59,7 +59,7 @@ Prevent Server-Side Request Forgery via the instance registration API:
 - **IP Range Blocking**: Reject private/internal addresses in registered URLs
 - **Scheme Allowlist**: Permit only `http` and `https`
 - **Allowlist Override**: Explicitly permit intranet services by IP address or CIDR range
-- **Connection-time Filtering**: Refuse outbound connections to blocked addresses in the HTTP client (only when Spring Boot Admin builds its own Reactor-based connector, see [SSRF Protection](./40-ssrf-protection.md))
+- **Connection-time Filtering**: Refuse outbound connections to blocked addresses in the HTTP client (skipped when the application declares its own `ClientHttpConnector`, see [SSRF Protection](./40-ssrf-protection.md))
 
 **See**: [SSRF Protection](./40-ssrf-protection.md)
 

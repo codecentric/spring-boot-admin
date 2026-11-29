@@ -47,8 +47,8 @@ spring:
 
 When enabled, all URLs submitted during instance registration (`healthUrl`, `managementUrl`, `serviceUrl`) are
 validated before the instance is stored. In addition, the HTTP client used for all outbound requests to registered
-instances (health polling, actuator proxy) refuses connections to blocked addresses, provided Spring Boot Admin builds
-that client itself. See [Two Layers of Protection](#two-layers-of-protection).
+instances (health polling, actuator proxy) refuses connections to blocked addresses, unless the application declares
+its own `ClientHttpConnector`. See [Two Layers of Protection](#two-layers-of-protection).
 
 ---
 
@@ -233,11 +233,12 @@ SSRF protection works on two layers:
    and the registration is rejected.
 
 2. **Connection time** — The HTTP client used to contact registered instances (health polling, actuator proxy
-   `/instances/{id}/actuator/**`) is configured with the same `InetAddressFilter`, as long as Spring Boot Admin builds
-   the Reactor connector itself. This layer is skipped if the application declares its own `ClientHttpConnector` bean
-   (e.g. to use a proxy), or if the auto-configured `ClientHttpConnectorBuilder` is not a
-   `ReactorClientHttpConnectorBuilder` (e.g. another HTTP client library is selected). In these cases only the
-   registration check applies, unless your own connector applies an address filter. Connections to blocked addresses fail
+   `/instances/{id}/actuator/**`) is configured with the same `InetAddressFilter`. With the Reactor connector, Spring
+   Boot Admin builds the client itself; for any other auto-configured `ClientHttpConnectorBuilder`, Spring Boot builds the
+   default connector with the `HttpClientSettings` that carry the filter, so the layer then depends on that HTTP client
+   library supporting the filter. This layer is skipped if the application declares its own `ClientHttpConnector` bean
+   (e.g. to use a proxy). In that case only the registration check applies, unless your own connector applies an address
+   filter. Connections to blocked addresses fail
    with a `FilteredHostException`, which also covers hostnames that were unresolvable at registration or whose DNS
    records changed later. The proxy itself only validates the relative request path, which carries no host.
 
