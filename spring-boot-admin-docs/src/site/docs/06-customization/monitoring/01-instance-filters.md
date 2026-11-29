@@ -305,7 +305,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.stereotype.Component;
 
 import de.codecentric.boot.admin.server.services.InstanceFilter;
 
@@ -354,7 +353,6 @@ public class InstanceFilterConfig {
     }
 }
 
-@Component
 @ConfigurationProperties(prefix = "admin.filter")
 class FilterProperties {
     private boolean enabled = false;
@@ -473,6 +471,8 @@ Show only instances with specific versions:
 
 ```java
 package com.example.admin;
+
+import java.util.Map;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -785,12 +785,11 @@ public InstanceFilter instanceFilter(
 
 ```yaml
 admin:
-  whitelist:
-    - payment-service
-    - user-service
-  blacklist:
-    - test-service
+  whitelist: payment-service,user-service
+  blacklist: test-service
 ```
+
+The properties are bound as comma-separated strings; `@Value` cannot read YAML lists (indexed keys such as `admin.whitelist[0]`).
 
 ---
 

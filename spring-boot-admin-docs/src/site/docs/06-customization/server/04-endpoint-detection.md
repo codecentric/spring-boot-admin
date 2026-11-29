@@ -309,6 +309,9 @@ Define endpoints based on metadata:
 ```java
 package com.example.admin;
 
+import java.util.Arrays;
+import java.util.List;
+
 import reactor.core.publisher.Mono;
 
 import de.codecentric.boot.admin.server.domain.entities.Instance;
@@ -377,6 +380,9 @@ Different endpoint detection based on service name:
 
 ```java
 package com.example.admin;
+
+import java.util.List;
+import java.util.Map;
 
 import reactor.core.publisher.Mono;
 
@@ -483,6 +489,8 @@ Fetch endpoints from custom discovery endpoint:
 
 ```java
 package com.example.admin;
+
+import java.util.List;
 
 import reactor.core.publisher.Mono;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -666,27 +674,13 @@ management:
       base-path: /management  # Not /actuator
 ```
 
-**Server Strategy**:
-
-```java
-public class CustomPathEndpointStrategy implements EndpointDetectionStrategy {
-
-    @Override
-    public Mono<Endpoints> detectEndpoints(Instance instance) {
-        String managementUrl = instance.getRegistration().getManagementUrl();
-
-        // Adjust for custom base path
-        if (managementUrl != null && !managementUrl.endsWith("/actuator")) {
-            // Query custom index endpoint
-            return queryIndex(instance, managementUrl);
-        }
-
-        return Mono.empty();
-    }
-}
-```
+No custom strategy is needed for this. The client registers a `managementUrl` that already includes the configured base
+path, and `QueryIndexEndpointStrategy` queries exactly that URL, so the default chain detects the endpoints as usual.
 
 ### Scenario 4: Conditional Detection Based on Metadata
+
+The `spring-boot-version` metadata key is not set by the client or the server. Supply it yourself, e.g. with
+`spring.boot.admin.client.instance.metadata.spring-boot-version`.
 
 ```java
 public class ConditionalEndpointStrategy implements EndpointDetectionStrategy {

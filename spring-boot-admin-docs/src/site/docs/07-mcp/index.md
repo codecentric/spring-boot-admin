@@ -162,7 +162,11 @@ spring:
 ```
 
 :::note
-`spring.boot.admin.mcp.enabled` defaults to `false`. Existing deployments are unaffected until you opt in.
+`spring.boot.admin.mcp.enabled` defaults to `false` and only controls the Spring Boot Admin tools (and the actuator
+client behind them). The MCP module depends on `spring-ai-starter-mcp-server-webflux`, and Spring AI's
+`spring.ai.mcp.server.enabled` defaults to `true`. Adding the module therefore exposes the `/mcp` endpoint even when
+`spring.boot.admin.mcp.enabled=false`, just without any tools. To switch the MCP server off completely, also set
+`spring.ai.mcp.server.enabled=false` or remove the dependency.
 :::
 
 ### 3. Connect your AI assistant
@@ -411,7 +415,7 @@ Then pass credentials in the MCP client configuration:
 
 | Property                                      | Default                           | Description                                                                                                                   |
 |-----------------------------------------------|-----------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
-| `spring.boot.admin.mcp.enabled` | `false` | Enable the MCP server integration |
+| `spring.boot.admin.mcp.enabled` | `false` | Register the Spring Boot Admin MCP tools (the `/mcp` endpoint itself is controlled by `spring.ai.mcp.server.enabled`) |
 | `spring.boot.admin.mcp.timeout` | `450ms` | Timeout for actuator calls made by MCP tools |
 | `spring.boot.admin.mcp.thread-dump-timeout` | `10s` | Timeout for `/actuator/threaddump` calls, which can be slower than standard endpoints |
 | `spring.boot.admin.mcp.tools.enabled`         | `true`                            | Global default for all tool categories. When `false`, every category is disabled unless its individual flag explicitly overrides it to `true`. |

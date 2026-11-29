@@ -261,14 +261,14 @@ public class CustomHealthEndpointStatusUpdater extends StatusUpdater {
             return Mono.empty();
         }
 
-        // Query custom health endpoint based on metadata
-        String customHealthPath = instance.getRegistration()
+        // Endpoint id (e.g. "health") or absolute URL, taken from metadata
+        String customHealthEndpoint = instance.getRegistration()
             .getMetadata()
-            .getOrDefault("health-path", "/actuator/health");
+            .getOrDefault("health-endpoint", "health");
 
         return this.instanceWebClient.instance(instance)
             .get()
-            .uri(customHealthPath)
+            .uri(customHealthEndpoint)
             .exchangeToMono(this::convertStatusInfo)
             .onErrorResume(this::handleError)
             .map(instance::withStatusInfo);
@@ -285,8 +285,10 @@ spring:
       client:
         instance:
           metadata:
-            health-path: /custom/health
+            health-endpoint: custom-health
 ```
+
+The value must be the id of an endpoint listed in the instance's actuator index (here `custom-health`) or an absolute URL. A relative path such as `/custom/health` is not supported: its first segment is resolved as endpoint id.
 
 ### Example: Combine Multiple Health Checks
 
@@ -327,13 +329,13 @@ public class AggregatedStatusUpdater extends StatusUpdater {
         // Check both health and readiness
         Mono<StatusInfo> health = instanceWebClient.instance(instance)
             .get()
-            .uri("/actuator/health")
+            .uri("health")
             .exchangeToMono(this::convertStatusInfo)
             .onErrorResume(ex -> Mono.just(StatusInfo.ofOffline()));
 
         Mono<StatusInfo> readiness = instanceWebClient.instance(instance)
             .get()
-            .uri("/actuator/health/readiness")
+            .uri("health/readiness")
             .exchangeToMono(this::convertStatusInfo)
             .onErrorResume(ex -> Mono.just(StatusInfo.ofUp()));
 
@@ -426,14 +428,14 @@ public class CustomInfoUpdater extends InfoUpdater {
             return Mono.empty();
         }
 
-        // Query custom info endpoint
-        String infoPath = instance.getRegistration()
+        // Endpoint id (e.g. "info") or absolute URL, taken from metadata
+        String infoEndpoint = instance.getRegistration()
             .getMetadata()
-            .getOrDefault("info-path", "/actuator/info");
+            .getOrDefault("info-endpoint", "info");
 
         return instanceWebClient.instance(instance)
             .get()
-            .uri(infoPath)
+            .uri(infoEndpoint)
             .exchangeToMono(response -> convertInfo(instance, response))
             .onErrorResume(ex -> Mono.just(Info.empty()))
             .map(instance::withInfo);
@@ -556,6 +558,9 @@ public class CustomStatusConfig {
 ```
 
 The original status is applied first and the remapped one afterwards, so both changes are recorded as status events.
+Once the instance already has the mapped status, every poll whose body still reports `MAINTENANCE` therefore emits two
+`InstanceStatusChangedEvent`s (`OUT_OF_SERVICE` -> `MAINTENANCE` -> `OUT_OF_SERVICE`) with the default `STATUS_ONLY`
+change detection strategy. Keep this in mind when notifiers listen to status changes, or filter such events in the notifier.
 Without remapping, Spring Boot Admin also accepts arbitrary status strings from the health body (e.g. `WARMING_UP`)
 and displays them as they are.
 
@@ -821,10 +826,9 @@ public class StatusChangeLogger {
 
     @EventListener
     public void onStatusChanged(InstanceStatusChangedEvent event) {
-        log.info("Status changed for instance {}: {} -> {}",
+        log.info("Status of instance {} changed to {}",
             event.getInstance(),
-            event.getStatusInfo().getStatus(),
-            event.getInstance().getStatusInfo().getStatus());
+            event.getStatusInfo().getStatus());
     }
 }
 ```
@@ -905,6 +909,11 @@ public class CustomMonitoringConfig {
     }
 }
 ```
+
+:::note
+As in [Custom Status Codes](#custom-status-codes), the remapping emits two status events per poll while the body keeps
+reporting `MAINTENANCE` or `STARTING`.
+:::
 
 ---
 
