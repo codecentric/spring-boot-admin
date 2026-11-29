@@ -304,7 +304,7 @@ public static class SecuritySecureConfig {
 2. **Health Checking**:
     - Consul performs HTTP health checks
     - Marks services as passing/failing
-    - Admin Server queries only healthy services
+    - By default, Admin Server also sees services with failing checks (`spring.cloud.consul.discovery.query-passing` defaults to `false`)
 
 3. **Admin Discovery**:
     - Admin Server queries Consul for registered services
@@ -447,10 +447,12 @@ spring:
   cloud:
     consul:
       discovery:
-        health-check-ttl: 30s
+        heartbeat:
+          enabled: true
+          ttl: 30s
 ```
 
-Application must send heartbeat to Consul every 30 seconds.
+The application sends a heartbeat to Consul to keep the TTL check passing; no HTTP health check is used.
 
 ### Service Tags
 
@@ -494,7 +496,6 @@ Secure Consul with ACL tokens:
 spring:
   cloud:
     consul:
-      token: ${CONSUL_TOKEN}
       discovery:
         acl-token: ${CONSUL_ACL_TOKEN}
 ```
@@ -509,21 +510,24 @@ spring:
     consul:
       scheme: https
       tls:
-        enabled: true
+        key-store-instance-type: PKCS12
         key-store-path: classpath:consul-keystore.p12
         key-store-password: ${KEYSTORE_PASSWORD}
+        certificate-path: classpath:consul-cert.pem
+        certificate-password: ${CERTIFICATE_PASSWORD}
 ```
 
 ### Multiple Datacenters
 
-Register in specific datacenter:
+Query a specific datacenter per service name:
 
 ```yaml
 spring:
   cloud:
     consul:
       discovery:
-        datacenter: dc1
+        datacenters:
+          my-service: dc1
 ```
 
 ### Prefer IP Address
@@ -651,7 +655,6 @@ consul agent -server -data-dir=/consul/data \
 spring:
   cloud:
     consul:
-      token: ${CONSUL_MANAGEMENT_TOKEN}
       discovery:
         acl-token: ${CONSUL_SERVICE_TOKEN}
 ```

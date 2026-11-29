@@ -620,8 +620,8 @@ Use `RemindingNotifier` to send periodic reminders:
 
 @Primary
 @Bean(initMethod = "start", destroyMethod = "stop")
-public RemindingNotifier remindingNotifier() {
-	RemindingNotifier notifier = new RemindingNotifier(filteringNotifier(), this.repository);
+public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier) {
+	RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, this.repository);
 	notifier.setReminderPeriod(Duration.ofMinutes(10));
 	notifier.setCheckReminderInterval(Duration.ofSeconds(60));
 	return notifier;
@@ -629,7 +629,9 @@ public RemindingNotifier remindingNotifier() {
 ```
 
 This extends the `NotifierConfig` above: reminding is the outermost notifier (`@Primary`) and wraps the
-`FilteringNotifier`. Remove `@Primary` from `filteringNotifier()` when you add it.
+`FilteringNotifier`. Remove `@Primary` from `filteringNotifier()` when you add it. Take the `FilteringNotifier` as a
+bean method parameter instead of calling `filteringNotifier()` directly: with `proxyBeanMethods = false` a direct call
+creates a second instance, so the `/notifications/filters` endpoint would act on a different notifier.
 
 Sends reminders for instances still in non-UP status after configured period.
 

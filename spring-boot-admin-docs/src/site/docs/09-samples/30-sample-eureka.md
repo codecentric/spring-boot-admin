@@ -145,7 +145,7 @@ mvn spring-boot:run
 </dependencies>
 ```
 
-**Note**: Tomcat is excluded, so this sample runs on Netty (reactive stack).
+**Note**: Tomcat is excluded, so no Servlet API is on the classpath. The application type is therefore reactive: WebFlux comes in through `spring-boot-admin-starter-server` and runs on Netty, while the `spring-boot-starter-webmvc` dependency is inactive.
 
 ### Main Application Class
 

@@ -216,7 +216,7 @@ Remove an instance from the registry.
 
 - `id` (path): Instance ID
 
-**Response**: `204 No Content`
+**Response**: `204 No Content`, or `404 Not Found` if the instance doesn't exist.
 
 **Example**:
 
@@ -407,7 +407,7 @@ Deregister all instances of an application.
 
 - `name` (path): Application name
 
-**Response**: `204 No Content`
+**Response**: `204 No Content`, or `404 Not Found` if the application doesn't exist.
 
 **Example**:
 
@@ -542,39 +542,16 @@ production.
 
 ### 400 Bad Request
 
-Invalid request body or parameters.
-
-```json
-{
-  "error": "Bad Request",
-  "message": "Invalid registration data",
-  "status": 400
-}
-```
+Invalid request body or parameters. Spring Boot Admin defines no custom error body; the response is the standard Spring
+Boot error response.
 
 ### 404 Not Found
 
-Instance or application not found.
-
-```json
-{
-  "error": "Not Found",
-  "message": "Instance not found: abc123",
-  "status": 404
-}
-```
+Instance or application not found. The response has an empty body.
 
 ### 500 Internal Server Error
 
-Server error.
-
-```json
-{
-  "error": "Internal Server Error",
-  "message": "Failed to register instance",
-  "status": 500
-}
-```
+Server error. The response is the standard Spring Boot error response.
 
 ## CORS Support
 

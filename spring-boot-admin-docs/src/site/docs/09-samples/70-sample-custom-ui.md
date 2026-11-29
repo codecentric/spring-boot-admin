@@ -180,11 +180,11 @@ Global components you can use without importing:
 - `<sba-panel>` - Card/panel container
 - `<sba-status>` - Status indicator (UP/DOWN/etc.)
 - `<sba-tag>` - Tag display
-- `<sba-icon>` - Icon component
+- `<font-awesome-icon>` - Icon component (Font Awesome)
 - `<sba-button>` - Button component
 - `<sba-input>` - Input field
-- `<sba-toggle>` - Toggle switch
-- `<sba-instance-selector>` - Instance dropdown
+- `<sba-select>` - Select dropdown
+- `<sba-checkbox>` - Checkbox
 - Many more in `spring-boot-admin-server-ui` module
 
 ## Available Stores and APIs
@@ -302,6 +302,15 @@ export default defineConfig({
             <goals>
                 <goal>install-node-and-npm</goal>
             </goals>
+        </execution>
+        <execution>
+            <id>npm-install</id>
+            <goals>
+                <goal>npm</goal>
+            </goals>
+            <configuration>
+                <arguments>ci</arguments>
+            </configuration>
         </execution>
         <execution>
             <id>npm-build</id>
