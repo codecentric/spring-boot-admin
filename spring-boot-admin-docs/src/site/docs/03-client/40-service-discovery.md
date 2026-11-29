@@ -504,7 +504,7 @@ Set explicit management metadata:
 eureka:
   instance:
     metadata-map:
-      management.port: ${management.server.port}
+      management.port: ${management.server.port:${server.port:8080}}
       management.context-path: ${management.endpoints.web.base-path:/actuator}
 ```
 

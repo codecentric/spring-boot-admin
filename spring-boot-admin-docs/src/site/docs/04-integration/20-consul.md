@@ -273,6 +273,7 @@ spring:
   cloud:
     consul:
       discovery:
+        health-check-path: /management/health
         metadata:
           management-port: 9090
           management-context-path: /management

@@ -36,6 +36,9 @@ consistently:
 </dependencyManagement>
 ```
 
+Unversioned `spring-boot-starter-*` and `hazelcast` artifacts are managed by the Spring Boot parent/BOM, which the two
+BOMs above do not provide.
+
 Use the Spring Cloud release train that matches your Spring Boot version.
 
 ## Service Discovery

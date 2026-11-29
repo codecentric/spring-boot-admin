@@ -557,12 +557,14 @@ eureka:
    }
    ```
 
-7. **Configure Timeouts**: Prevent hanging requests
+7. **Configure Timeouts**: Prevent hanging requests (values in milliseconds, default 180000)
    ```yaml
    eureka:
      client:
-       eureka-server-connect-timeout-seconds: 5
-       eureka-server-read-timeout-seconds: 8
+       timeout:
+         connect-timeout: 5000
+         connect-request-timeout: 5000
+         socket-timeout: 8000
    ```
 
 ## Complete Example

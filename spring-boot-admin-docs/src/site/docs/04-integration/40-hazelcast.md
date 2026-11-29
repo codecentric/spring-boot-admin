@@ -316,6 +316,9 @@ server {
 
     location / {
         proxy_pass http://spring_boot_admin;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -323,6 +326,9 @@ server {
     }
 }
 ```
+
+The UI relies on Server-Sent Events streams, which need `proxy_buffering off`, `proxy_http_version 1.1` and a long
+`proxy_read_timeout`.
 
 ### Session Persistence
 

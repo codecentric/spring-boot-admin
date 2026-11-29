@@ -27,12 +27,12 @@ With Zookeeper integration:
 brew install zookeeper
 
 # Linux
-wget https://downloads.apache.org/zookeeper/zookeeper-3.8.3/apache-zookeeper-3.8.3-bin.tar.gz
+wget https://archive.apache.org/dist/zookeeper/zookeeper-3.8.3/apache-zookeeper-3.8.3-bin.tar.gz
 tar -xzf apache-zookeeper-3.8.3-bin.tar.gz
 cd apache-zookeeper-3.8.3-bin
 
 # Docker
-docker run -d --name zookeeper -p 2181:2181 zookeeper:latest
+docker run -d --name zookeeper -p 2181:2181 -e ZOO_4LW_COMMANDS_WHITELIST=ruok,mntr zookeeper:latest
 ```
 
 ### Start Zookeeper
@@ -45,7 +45,8 @@ zkServer start
 docker start zookeeper
 ```
 
-Verify Zookeeper is running:
+Verify Zookeeper is running. Four-letter commands are disabled by default; enable them with
+`4lw.commands.whitelist=ruok,mntr` in `zoo.cfg` (or `ZOO_4LW_COMMANDS_WHITELIST=ruok,mntr` for Docker, as above):
 
 ```bash
 echo ruok | nc localhost 2181
@@ -320,7 +321,7 @@ services:
 
 ### Connection Failures
 
-Check Zookeeper is running:
+Check Zookeeper is running (requires `ruok` in `4lw.commands.whitelist`, or use `zkServer.sh status`):
 
 ```bash
 echo ruok | nc localhost 2181
@@ -391,7 +392,7 @@ spring:
            instance-id: ${spring.application.name}:${random.value}
    ```
 
-5. **Monitor Zookeeper Health**:
+5. **Monitor Zookeeper Health** (requires `mntr` in `4lw.commands.whitelist`):
    ```bash
    echo mntr | nc localhost 2181
    ```
