@@ -48,7 +48,7 @@ import de.codecentric.boot.admin.server.config.EnableAdminServer;
 @EnableAdminServer
 @SpringBootApplication
 public class SpringBootAdminApplication {
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminApplication.class, args);
     }
 }
@@ -163,7 +163,7 @@ eureka:
 @EnableAdminServer
 @SpringBootApplication
 public class SpringBootAdminApplication {
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminApplication.class, args);
     }
 }
@@ -268,17 +268,17 @@ spring:
 
 ## Filtering Discovered Services
 
-By default, the Admin Server monitors all discovered services. You can filter services using the `InstanceFilter`
-interface.
+By default, the Admin Server registers all discovered services. Discovery can be restricted with the properties below.
+Independently of that, an `InstanceFilter` can hide instances from the results.
 
-### Configuration-Based Filtering
+### Discovery Filtering
 
 ```yaml title="application.yml"
 spring:
   boot:
     admin:
       discovery:
-        ignored-services: consul,eureka,zookeeper  # Don't monitor discovery services
+        ignored-services: consul,eureka,zookeeper  # Don't register these discovered services
 ```
 
 Instances can also be filtered by metadata:
@@ -288,15 +288,20 @@ spring:
   boot:
     admin:
       discovery:
-        services: "*"  # Only monitor matching service IDs (default: *)
+        services: "*"  # Only register matching service IDs (default: *)
         ignored-services: consul,eureka,zookeeper
         instances-metadata:
-          monitorable: "true"  # Only monitor instances with this metadata
+          monitorable: "true"  # Only register instances with this metadata
         ignored-instances-metadata:
-          internal: "true"  # Ignore instances with this metadata
+          internal: "true"  # Don't register instances with this metadata
 ```
 
 ### Custom InstanceFilter
+
+An `InstanceFilter` is applied by the `InstanceRegistry` to all instances, whether they were registered by a client or
+discovered. It only filters the read results (`getInstances()` and `getInstance(id)`): matching instances are hidden
+from the API and UI, but they are still registered and their status is still polled. Return `true` to keep an
+instance, `false` to hide it.
 
 ```java
 import de.codecentric.boot.admin.server.domain.entities.Instance;
@@ -334,8 +339,11 @@ eureka:
   instance:
     metadata-map:
       management.port: 9090
-      management.context-path: /management
+      management.context-path: /management/actuator
 ```
+
+The `management.context-path` metadata value is used verbatim, so it must be the full path
+to the actuator root (here `management.server.base-path` + `/actuator`).
 
 ## Health Check Configuration
 

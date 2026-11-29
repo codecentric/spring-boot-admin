@@ -42,7 +42,7 @@ The `DefaultApplicationRegistrator` automatically handles:
 
 - Initial registration on application startup
 - Periodic re-registration (heartbeat)
-- Automatic deregistration on shutdown
+- Automatic deregistration on shutdown (only if enabled, see below)
 - Retry logic for failed registrations
 
 ### Configuration
@@ -55,7 +55,7 @@ spring:
         url: http://localhost:8080  # Admin Server URL
         period: 10000  # Registration interval in milliseconds
         auto-registration: true  # Enable auto-registration
-        auto-deregistration: true  # Enable auto-deregistration on shutdown
+        auto-deregistration: true  # Deregister on shutdown; default: only enabled on a detected cloud platform
 ```
 
 ### Registration Process
@@ -66,7 +66,8 @@ spring:
 3. **HTTP POST**: Client sends POST request to `/instances` endpoint
 4. **Receive ID**: Server responds with an instance ID
 5. **Periodic Heartbeat**: Client re-registers at configured intervals
-6. **Shutdown Hook**: Application deregisters on graceful shutdown
+6. **Shutdown Hook**: If `auto-deregistration` is enabled, the application deregisters on `ContextClosedEvent`.
+   It defaults to `true` only when a cloud platform is detected and to `false` otherwise
 
 ## ApplicationFactory
 
@@ -298,14 +299,15 @@ actuator endpoints are reachable under a different URL.
 
 For Cloud Foundry deployments:
 
-```java
-public class CloudFoundryApplicationFactory implements ApplicationFactory {
-    // Uses CF-specific environment variables:
-    // - vcap.application.application_id
-    // - vcap.application.instance_id
-    // - vcap.application.uris
-}
-```
+`CloudFoundryApplicationFactory` extends `DefaultApplicationFactory` and only overrides the service base URL:
+
+- `spring.boot.admin.client.instance.service-base-url`, if set
+- otherwise the first entry of `vcap.application.uris`, prefixed with `http://`
+- otherwise the default behavior
+
+The `vcap.application.application_id` and `vcap.application.instance_index` values are not used for URLs. If both are
+present, they are added to the registration metadata as `applicationId` and `instanceId` by the
+`CloudFoundryMetadataContributor`.
 
 Automatically activated when Cloud Foundry is detected.
 
@@ -372,10 +374,19 @@ Implement custom registration logic:
 @Component
 public class CustomApplicationRegistrator implements ApplicationRegistrator {
 
+    private static final Logger log = LoggerFactory.getLogger(CustomApplicationRegistrator.class);
+
     private final ApplicationFactory applicationFactory;
     private final RestClient restClient;
     private final String adminUrl;
     private volatile String registeredId;
+
+    public CustomApplicationRegistrator(ApplicationFactory applicationFactory, RestClient restClient,
+            @Value("${spring.boot.admin.client.url}") String adminUrl) {
+        this.applicationFactory = applicationFactory;
+        this.restClient = restClient;
+        this.adminUrl = adminUrl;
+    }
 
     @Override
     public boolean register() {
@@ -457,7 +468,8 @@ spring:
 1. **Use environment-specific URLs** for service URL in different environments
 2. **Configure appropriate metadata** to help identify instances
 3. **Set reasonable registration periods** - too frequent causes unnecessary load
-4. **Enable auto-deregistration** for clean shutdown
+4. **Enable auto-deregistration** (`spring.boot.admin.client.auto-deregistration=true`) for clean shutdown; it is not
+   enabled by default outside cloud platforms
 5. **Use service discovery** for dynamic environments instead of direct client registration
 6. **Monitor registration logs** to ensure successful registration
 7. **Configure health check paths** correctly for proper monitoring

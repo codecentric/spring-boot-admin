@@ -439,15 +439,18 @@ public class MetadataProcessor {
 
 ### Masked Metadata
 
-The Admin Server masks certain metadata keys by default:
+The Admin Server masks the values of metadata keys matching the regular expressions configured in
+`spring.boot.admin.metadata-keys-to-sanitize` (case-insensitive, matched against the whole key). The defaults are:
 
-- `password`
-- `secret`
-- `key`
-- `token`
-- `credentials`
+- `.*password$`
+- `.*secret$`
+- `.*key$`
+- `.*token$`
+- `.*credentials.*`
+- `.*vcap_services$`
 
-These values are hidden in the UI but still transmitted to the server.
+The masking is applied by the server when serializing its API output; the values are still transmitted to and stored
+by the server. Setting the property replaces the defaults.
 
 ### Secure Transmission
 
