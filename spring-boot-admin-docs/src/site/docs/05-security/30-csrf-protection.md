@@ -105,11 +105,6 @@ public class SecurityConfig {
                 // Client deregistration
                 PathPatternRequestMatcher.withDefaults()
                     .matcher(DELETE, adminServer.path("/instances/*")),
-                // Notification endpoints
-                PathPatternRequestMatcher.withDefaults()
-                    .matcher(POST, adminServer.path("/notifications/**")),
-                PathPatternRequestMatcher.withDefaults()
-                    .matcher(DELETE, adminServer.path("/notifications/**")),
                 // Admin Server's own actuator
                 PathPatternRequestMatcher.withDefaults()
                     .matcher(adminServer.path("/actuator/**"))
@@ -320,23 +315,6 @@ This works because `/instances` is in `ignoringRequestMatchers`.
 - Admin Server's own health checks
 - Load balancers, monitoring tools access these
 - No CSRF risk (stateless, no session)
-
-### Notification Endpoints
-
-```java
-.ignoringRequestMatchers(
-    PathPatternRequestMatcher.withDefaults()
-        .matcher(POST, adminServer.path("/notifications/**")),
-    PathPatternRequestMatcher.withDefaults()
-        .matcher(DELETE, adminServer.path("/notifications/**"))
-)
-```
-
-**Why?**
-
-- Webhook endpoints from external services (Slack, Teams, etc.)
-- Cannot provide CSRF tokens
-- Authenticated via other means (webhook secrets)
 
 ---
 

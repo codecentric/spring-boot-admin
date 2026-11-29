@@ -56,6 +56,12 @@ This provides:
 - HTTP Basic authentication for API
 - Single user with username `admin`
 
+:::warning
+With only this default configuration, Spring Security enforces CSRF protection on `POST /instances`, so clients cannot
+register (`403 Forbidden`). Exempt the registration endpoints as shown in
+[Complete Security Configuration](#complete-security-configuration).
+:::
+
 ### 3. Access the UI
 
 Navigate to `http://localhost:8080`, and you'll be redirected to the login page.
@@ -71,7 +77,6 @@ package com.example.admin;
 
 import java.util.UUID;
 
-import org.springframework.boot.autoconfigure.security.SecurityProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;

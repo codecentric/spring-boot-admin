@@ -46,8 +46,9 @@ spring:
 ```
 
 When enabled, all URLs submitted during instance registration (`healthUrl`, `managementUrl`, `serviceUrl`) are
-validated before the instance is stored. The proxy also re-validates the resolved target URL before each outbound
-request.
+validated before the instance is stored. In addition, the HTTP client used for all outbound requests to registered
+instances (health polling, actuator proxy) refuses connections to blocked addresses. See
+[Two Layers of Protection](#two-layers-of-protection).
 
 ---
 
@@ -69,12 +70,14 @@ The default filter (`InetAddressFilter.externalAddresses()`) blocks all non-exte
 | Unspecified address | `0.0.0.0` |
 | Disallowed schemes | Anything other than `http` and `https` (e.g. `file://`, `ftp://`) |
 
-Registration attempts targeting any of these return `400 Bad Request`. Proxy requests that resolve to a blocked address
-return `403 Forbidden`.
+Registration attempts targeting any of these are rejected with an `SsrfProtectionException`, and outbound connections to
+such addresses are refused by the HTTP client with a `FilteredHostException`. The exact HTTP status returned to the
+caller is not specified here.
 
 :::note
-Hostnames are **resolved via DNS** during validation. This means a public hostname that resolves to a private IP
-(DNS rebinding) is also blocked — not just hostnames that literally look like private addresses.
+At registration, hostnames are **resolved via DNS** during validation, so a public hostname that currently resolves to
+a private IP is also blocked. Hostnames that cannot be resolved at registration time are accepted, because the service
+may not be running yet; they are checked by the connection-time filter when a connection is actually attempted.
 :::
 
 ---
@@ -130,7 +133,8 @@ spring:
 
 ### Option 2: Custom `InetAddressFilter` bean
 
-For more control, expose an `InetAddressFilter` bean. It replaces the auto-configured filter entirely.
+For more control, expose an `InetAddressFilter` bean named `ssrfInetAddressFilter`. It replaces the auto-configured filter
+entirely (including `allowed-cidrs`). A bean with a different name does not replace it.
 
 ```java
 import org.springframework.boot.http.client.InetAddressFilter;
@@ -210,16 +214,18 @@ public class CustomSsrfConfig {
 
 ---
 
-## Dual Validation
+## Two Layers of Protection
 
-SSRF protection runs at two points:
+SSRF protection works on two layers:
 
-1. **Registration (`POST /instances`)** — `healthUrl`, `managementUrl`, and `serviceUrl` are validated before the
-   instance is stored. Invalid registrations are rejected with `400 Bad Request`.
+1. **Registration (`POST /instances`)** — `healthUrl`, `managementUrl`, and `serviceUrl` are checked against the allowed
+   schemes and the `InetAddressFilter` before the instance is stored. Violations raise an `SsrfProtectionException`
+   and the registration is rejected.
 
-2. **Proxy (`/instances/{id}/actuator/**`)** — The resolved target URL is re-validated before each outbound request.
-   This provides defence-in-depth against scenarios where an endpoint URL is assembled dynamically after registration.
-   Blocked proxy requests return `403 Forbidden`.
+2. **Connection time** — The HTTP client used to contact registered instances (health polling, actuator proxy
+   `/instances/{id}/actuator/**`) is configured with the same `InetAddressFilter`. Connections to blocked addresses fail
+   with a `FilteredHostException`, which also covers hostnames that were unresolvable at registration or whose DNS
+   records changed later. The proxy itself only validates the relative request path, which carries no host.
 
 ---
 

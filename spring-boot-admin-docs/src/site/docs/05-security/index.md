@@ -58,8 +58,8 @@ Prevent Server-Side Request Forgery via the instance registration API:
 
 - **IP Range Blocking**: Reject private/internal addresses in registered URLs
 - **Scheme Allowlist**: Permit only `http` and `https`
-- **Allowlist Override**: Explicitly permit intranet services by hostname
-- **Proxy-time Validation**: Re-validate resolved URLs before each outbound request
+- **Allowlist Override**: Explicitly permit intranet services by IP address or CIDR range
+- **Connection-time Filtering**: Refuse outbound connections to blocked addresses in the HTTP client
 
 **See**: [SSRF Protection](./40-ssrf-protection.md)
 
@@ -97,7 +97,12 @@ public class SecurityConfig {
                 .anyRequest().authenticated()
             )
             .formLogin(formLogin -> formLogin.loginPage("/login"))
-            .httpBasic(Customizer.withDefaults());
+            .httpBasic(Customizer.withDefaults())
+            .csrf(csrf -> csrf.ignoringRequestMatchers(
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+                PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+            ));
 
         return http.build();
     }
@@ -215,7 +220,12 @@ public class SecurityConfig {
                 .anyRequest().hasAnyRole("ADMIN", "USER")
             )
             .formLogin(formLogin -> formLogin.loginPage("/login"))
-            .httpBasic(Customizer.withDefaults());
+            .httpBasic(Customizer.withDefaults())
+            .csrf(csrf -> csrf.ignoringRequestMatchers(
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+                PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+            ));
 
         return http.build();
     }
@@ -402,7 +412,7 @@ public class SecurityConfig {
                     .policyDirectives("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
                 )
                 .frameOptions(frame -> frame.sameOrigin())
-                .xssProtection(xss -> xss.block(true))
+                .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
                 .httpStrictTransportSecurity(hsts -> hsts
                     .includeSubDomains(true)
                     .maxAgeInSeconds(31536000)
@@ -444,8 +454,9 @@ spring:
 ```java
 .csrf(csrf -> csrf
     .ignoringRequestMatchers(
-        new AntPathRequestMatcher("/instances", POST.name()),
-        new AntPathRequestMatcher("/instances/*", DELETE.name())
+        PathPatternRequestMatcher.withDefaults().matcher(POST, "/instances"),
+        PathPatternRequestMatcher.withDefaults().matcher(DELETE, "/instances/*"),
+        PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
     )
 )
 ```
