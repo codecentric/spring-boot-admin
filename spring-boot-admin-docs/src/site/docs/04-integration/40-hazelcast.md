@@ -332,7 +332,8 @@ upstream spring_boot_admin {
 ```
 
 Alternatively, on the servlet stack only, use Spring Session. This requires `spring-boot-starter-webmvc` and Spring
-Security instead of `spring-boot-starter-webflux`, plus Spring Session Hazelcast support:
+Security instead of `spring-boot-starter-webflux`, plus the `hazelcast-spring-session` library (version 4.x for
+Spring Boot 4):
 
 ```xml
 <dependency>
@@ -344,14 +345,17 @@ Security instead of `spring-boot-starter-webflux`, plus Spring Session Hazelcast
     <artifactId>spring-boot-starter-security</artifactId>
 </dependency>
 <dependency>
-    <groupId>org.springframework.session</groupId>
-    <artifactId>spring-session-hazelcast</artifactId>
+    <groupId>com.hazelcast.spring</groupId>
+    <artifactId>hazelcast-spring-session</artifactId>
+    <version>4.0.0</version>
 </dependency>
 ```
 
+Add `@EnableHazelcastHttpSession` to a `@Configuration` class:
+
 ```java
+import com.hazelcast.spring.session.config.annotation.web.http.EnableHazelcastHttpSession;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.session.hazelcast.config.annotation.web.http.EnableHazelcastHttpSession;
 
 @EnableHazelcastHttpSession
 @Configuration
@@ -359,6 +363,25 @@ public class SessionConfig {
     // Hazelcast will be used for session storage
 }
 ```
+
+With an embedded Hazelcast member, the session serialization configuration must be applied to the `Config` **before**
+the instance is created, otherwise session data cannot be deserialized. Add it to the existing `Config` bean:
+
+```java
+import com.hazelcast.config.Config;
+import com.hazelcast.spring.session.HazelcastSessionConfiguration;
+
+@Bean
+public Config hazelcastConfig() {
+    Config config = new Config();
+    // ... existing configuration ...
+    HazelcastSessionConfiguration.applySerializationConfig(config);
+    return config;
+}
+```
+
+An index on `HazelcastIndexedSessionRepository.PRINCIPAL_NAME_ATTRIBUTE` for the session map (from
+`com.hazelcast.spring.session`) is optional.
 
 ## Docker Compose Example
 
