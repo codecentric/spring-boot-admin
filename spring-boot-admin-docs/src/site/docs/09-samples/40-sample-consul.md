@@ -293,8 +293,10 @@ public static class SecuritySecureConfig {
 ```
 
 :::note
-The Consul sample uses `CookieCsrfTokenRepository` but does not register a `CustomCsrfFilter`. For a production setup,
-add it as described in [Securing Spring Boot Admin Server](/docs/server/security).
+The Consul sample uses `CookieCsrfTokenRepository` but registers neither a `CsrfTokenRequestAttributeHandler` nor a
+`CustomCsrfFilter`. Without them the `XSRF-TOKEN` cookie is not written reliably, so UI write actions (logout, logger
+changes, restart) may fail with `403` in the default secure profile. The complete configuration is described in
+[Securing Spring Boot Admin Server](/docs/server/security).
 :::
 
 ## How It Works
@@ -391,7 +393,10 @@ spring:
 
 In Consul UI, services should show:
 
-- Status: Passing (green)
+- Status: Passing (green) for services whose health endpoint is reachable by Consul. The sample's own check uses the
+  default `/actuator/health`, which does not exist with `management.endpoints.web.base-path: /foo` (and requires
+  credentials in the secure profile), so it is shown as critical unless you set
+  `spring.cloud.consul.discovery.health-check-path` (for example to `/foo/ping`)
 - Health check URL displayed
 - Metadata visible
 
@@ -605,8 +610,10 @@ Services show as "failing" in Consul:
 
 1. Verify health endpoint is accessible:
    ```bash
-   curl http://localhost:8080/actuator/health
+   curl -u user:password http://localhost:8080/foo/ping
    ```
+   With the sample's `base-path: /foo` and `path-mapping.health: /ping`, Consul's default check path
+   `/actuator/health` does not match; set `spring.cloud.consul.discovery.health-check-path: /foo/ping`.
 
 2. Check health check interval:
    ```yaml

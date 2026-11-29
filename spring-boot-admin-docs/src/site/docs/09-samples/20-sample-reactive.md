@@ -274,10 +274,11 @@ Flux<Instance> instances = instanceRepository.findAll();
 Flux<InstanceEvent> events = eventStore.findAll();
 
 // HTTP calls are reactive
-Mono<ClientResponse> response = webClient
+Mono<ResponseEntity<Void>> response = webClient
     .get()
     .uri("/actuator/health")
-    .exchange();
+    .retrieve()
+    .toBodilessEntity();
 ```
 
 ### 2. Efficient Resource Usage
