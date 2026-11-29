@@ -193,7 +193,7 @@ management:
 ### Important: No Dots in Keys
 
 :::warning
-Consul **does not allow dots (`.`)** in metadata keys. Use dashes (`-`) or underscores (`_`) instead.
+Consul **does not allow dots (`.`)** in metadata keys. Use dashes (`-`) instead (underscores are not recognised).
 :::
 
 **Wrong**:
@@ -224,14 +224,12 @@ spring:
           health-path: /ping
           user-name: ${spring.security.user.name}
           user-password: ${spring.security.user.password}
-          tags.environment: production
-          tags.region: us-east-1
           team: platform
 ```
 
 ### Tags
 
-Consul supports tags for grouping. These are Consul-side tags and are not shown as Spring Boot Admin tags; use `tags.<name>` metadata for that (see above):
+Consul supports tags for grouping. These are Consul-side tags and are not shown as Spring Boot Admin tags. Spring Boot Admin reads its tags only from metadata keys prefixed with `tags.`, which cannot be used with Consul because it does not allow dots in metadata keys (dotted keys only work for backends that allow them):
 
 ```yaml title="application.yml"
 spring:
