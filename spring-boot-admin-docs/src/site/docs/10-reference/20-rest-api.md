@@ -30,12 +30,14 @@ Base URL becomes: `http://localhost:8080/admin`
 - **Response**: `application/json`
 - **Streaming**: `text/event-stream` (Server-Sent Events)
 
+When the UI is installed (for example via `spring-boot-admin-starter-server`), `GET` requests to `/instances/**` and `/applications/**` whose `Accept` header includes `text/html` (or `*/*`, the `curl` default) are forwarded to the UI and return the HTML page. Send `Accept: application/json` to get JSON, as in the examples below. Requests to `/instances/{id}/actuator/**` are not forwarded.
+
 ## Authentication
 
 If Spring Security is enabled, all endpoints require authentication:
 
 ```bash
-curl -u user:password http://localhost:8080/instances
+curl -u user:password -H 'Accept: application/json' http://localhost:8080/instances
 ```
 
 Or use token-based authentication as configured in your security setup.
@@ -75,7 +77,7 @@ Metadata is a flat map of strings. Keys prefixed with `tags.` are exposed as ins
 
 **Headers**:
 
-- `Location`: `/instances/abc123def456`
+- `Location`: `http://localhost:8080/instances/abc123def456` (absolute URL)
 
 **Example**:
 
@@ -141,7 +143,7 @@ Get all registered instances.
 **Example**:
 
 ```bash
-curl http://localhost:8080/instances
+curl -H 'Accept: application/json' http://localhost:8080/instances
 ```
 
 ---
@@ -163,7 +165,7 @@ Same as List All Instances, but filtered.
 **Example**:
 
 ```bash
-curl http://localhost:8080/instances?name=my-service
+curl -H 'Accept: application/json' 'http://localhost:8080/instances?name=my-service'
 ```
 
 ---
@@ -201,7 +203,7 @@ Get details of a specific instance.
 **Example**:
 
 ```bash
-curl http://localhost:8080/instances/abc123def456
+curl -H 'Accept: application/json' http://localhost:8080/instances/abc123def456
 ```
 
 ---
@@ -334,7 +336,7 @@ Get all applications (grouped instances).
 **Example**:
 
 ```bash
-curl http://localhost:8080/applications
+curl -H 'Accept: application/json' http://localhost:8080/applications
 ```
 
 ---
@@ -365,7 +367,7 @@ Get details of a specific application.
 **Example**:
 
 ```bash
-curl http://localhost:8080/applications/my-service
+curl -H 'Accept: application/json' http://localhost:8080/applications/my-service
 ```
 
 ---

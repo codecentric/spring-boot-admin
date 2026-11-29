@@ -583,7 +583,7 @@ DEBUG EndpointDetector - Detected endpoints: [health, info, metrics, env]
 **API**:
 
 ```bash
-curl http://admin-server:8080/instances/{id} | jq '.endpoints'
+curl -H 'Accept: application/json' http://admin-server:8080/instances/{id} | jq '.endpoints'
 ```
 
 **Response**:

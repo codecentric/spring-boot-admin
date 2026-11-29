@@ -224,7 +224,8 @@ spring-boot-admin-sample-custom-ui/
 │   ├── custom-subitem.vue    # Submenu component
 │   ├── custom-endpoint.vue   # Instance endpoint component
 │   ├── handle.vue            # Navigation handle component
-│   └── custom.css            # Custom styles
+│   ├── custom.css            # Custom styles
+│   └── routes.txt            # Routes registered by the extension (read by vite.config.js and the server)
 ├── package.json
 ├── vite.config.js
 └── pom.xml
@@ -236,11 +237,23 @@ spring-boot-admin-sample-custom-ui/
 
 ```json
 {
+  "name": "spring-boot-admin-sample-custom-ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "build": "vite build"
+    "build": "vite build",
+    "build:dev": "NODE_ENV=development vite build --emptyOutDir --sourcemap --mode development",
+    "build:watch": "NODE_ENV=development vite build --emptyOutDir --watch --sourcemap --mode development",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "vue": "^3.x"
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "vite": "8.4.0",
+    "vite-plugin-static-copy": "^3.0.0"
   }
 }
 ```
@@ -293,6 +306,8 @@ export default defineConfig({
 
 ### pom.xml (Maven Integration)
 
+Excerpt; `node.version` and `npm.version` are defined in the parent POM.
+
 ```xml
 <plugin>
     <groupId>com.github.eirslett</groupId>
@@ -303,6 +318,10 @@ export default defineConfig({
             <goals>
                 <goal>install-node-and-npm</goal>
             </goals>
+            <configuration>
+                <npmVersion>${npm.version}</npmVersion>
+                <nodeVersion>${node.version}</nodeVersion>
+            </configuration>
         </execution>
         <execution>
             <id>npm-install</id>
@@ -310,7 +329,7 @@ export default defineConfig({
                 <goal>npm</goal>
             </goals>
             <configuration>
-                <arguments>ci</arguments>
+                <arguments>ci --prefer-offline --no-progress --no-audit --silent</arguments>
             </configuration>
         </execution>
         <execution>
@@ -320,6 +339,9 @@ export default defineConfig({
             </goals>
             <configuration>
                 <arguments>run build</arguments>
+                <environmentVariables>
+                    <PROJECT_VERSION>${project.version}</PROJECT_VERSION>
+                </environmentVariables>
             </configuration>
         </execution>
     </executions>

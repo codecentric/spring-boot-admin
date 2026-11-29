@@ -92,7 +92,7 @@ Most secured samples use:
 | Security          | ✅       | ✅        | ✅       | ✅       | ✅         | ✅         | -         | ✅       | -       |
 | Service Discovery | Static  | Static   | Eureka  | Consul  | Zookeeper | Static    | Static    | Static  | Static  |
 | Clustering        | -       | -        | -       | -       | -         | ✅         | -         | -       | -       |
-| Custom UI         | -       | -        | -       | -       | -         | -         | ✅         | -       | -       |
+| Custom UI         | ✅       | -        | -       | -       | -         | -         | ✅         | -       | -       |
 | JMX (Jolokia)     | ✅       | -        | -       | -       | -         | -         | -         | -       | -       |
 | Notifications     | ✅       | -        | -       | -       | -         | ✅         | -         | -       | -       |
 | MCP Server        | -       | -        | -       | -       | -         | -         | -         | -       | ✅       |
@@ -243,10 +243,12 @@ mvn test
 
 ### Port Already in Use
 
-Change the port:
+Change the port (for samples that register themselves, also adjust `spring.boot.admin.client.url`, which is hard-coded
+to `http://localhost:8080` in most samples; the Servlet sample additionally needs a profile such as `insecure`):
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
 
 Or in `application.yml`:

@@ -54,8 +54,12 @@ mvn spring-boot:run -Dspring-boot.run.profiles=secure
 ### Change Port
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
+
+`spring.boot.admin.client.url` is hard-coded to `http://localhost:8080` in `application.yml`, so it must be changed as
+well for the sample to register itself.
 
 ## Key Differences from Servlet Sample
 
@@ -452,7 +456,8 @@ java.lang.ClassNotFoundException: reactor.netty.http.server.HttpServer
 If port 8080 is in use:
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
 
 ### Security Configuration Not Applied

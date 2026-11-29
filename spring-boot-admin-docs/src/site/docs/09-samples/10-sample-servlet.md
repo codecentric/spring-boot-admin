@@ -64,8 +64,13 @@ Credentials are defined in `application-secure.yml`.
 ### Change Port
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
+
+The sample has no default profile, so select `insecure` (or `secure`). `spring.boot.admin.client.url` is hard-coded to
+`http://localhost:8080` in `application.yml` (as are the URIs of the static `SBA` instance), so it must be changed as
+well for the application to register itself on the new port.
 
 ## Project Structure
 
@@ -407,7 +412,10 @@ public class NotifierConfig {
 
 ### External Views
 
-The sample demonstrates various external view configurations:
+`application.yml` of the sample contains several YAML documents, each setting `spring.boot.admin.ui.external-views`.
+They exist as tagged snippets for the reference documentation (simple link, dropdown, dropdown that is also a link).
+Spring Boot does not merge lists across property sources: the document that is loaded last wins and replaces the whole
+list. The effective configuration therefore is:
 
 ```yaml
 spring:
@@ -415,26 +423,22 @@ spring:
     admin:
       ui:
         external-views:
-          # Simple link
-          - label: "🚀"
-            url: "https://codecentric.de"
-            order: 2000
-
-          # Dropdown with links
-          - label: Resources
+          - label: Link w children
+            url: https://codecentric.de
             children:
               - label: "📖 Docs"
-                url: https://codecentric.github.io/spring-boot-admin/
+                url: https://codecentric.github.io/spring-boot-admin/current/
               - label: "📦 Maven"
-                url: https://search.maven.org/...
+                url: https://search.maven.org/search?q=g:de.codecentric%20AND%20a:spring-boot-admin-starter-server
               - label: "🐙 GitHub"
                 url: https://github.com/codecentric/spring-boot-admin
-
-          # Iframe view
           - label: "🎅 Is it christmas"
             url: https://isitchristmas.com
             iframe: true
 ```
+
+The other variants (the `🚀` simple link with `order: 2000` and a dropdown without its own `url`) are overridden in the
+sample. To try them, move them into a separate profile or replace the last document.
 
 ### View Settings
 
@@ -483,9 +487,10 @@ All requests to instances include the custom header `X-CUSTOM: My Custom Value`.
 
 Click the external view links in the navigation:
 
-- Rocket emoji (🚀) - Opens codecentric.de
-- Resources dropdown - Multiple documentation links
-- "Is it christmas" - Iframe view
+- "Link w children" - Clicking the label opens codecentric.de; the dropdown lists Docs, Maven and GitHub links
+- "🎅 Is it christmas" - Iframe view
+
+The `🚀` link is not shown, because its document is overridden by the later `external-views` list (see above).
 
 ## Build and Deploy
 
@@ -605,8 +610,9 @@ spring:
 ### Port Already in Use
 
 ```bash
-# Change port
-SERVER_PORT=9090 mvn spring-boot:run
+# Change port (also point the client at the new port)
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
 
 ### Security Issues

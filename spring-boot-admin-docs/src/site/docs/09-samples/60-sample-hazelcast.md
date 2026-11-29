@@ -195,9 +195,13 @@ Members {size:3, ver:3} [
 
 ## Production Configuration
 
+Hazelcast allows only one discovery method at a time. The sample enables TCP/IP, so disable it (and any other
+method) when you switch to another one; otherwise Hazelcast fails with an `InvalidConfigurationException`.
+
 ### Multicast Discovery
 
 ```java
+config.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(false);
 config.getNetworkConfig()
     .getJoin()
     .getMulticastConfig()
@@ -209,6 +213,9 @@ config.getNetworkConfig()
 ### TCP/IP with Multiple Hosts
 
 ```java
+config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
+TcpIpConfig tcpIpConfig = config.getNetworkConfig().getJoin().getTcpIpConfig();
+tcpIpConfig.setEnabled(true);
 tcpIpConfig.setMembers(Arrays.asList(
     "admin-1.company.com",
     "admin-2.company.com",
@@ -219,6 +226,8 @@ tcpIpConfig.setMembers(Arrays.asList(
 ### Kubernetes Discovery
 
 ```java
+config.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(false);
+config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
 config.getNetworkConfig()
     .getJoin()
     .getKubernetesConfig()

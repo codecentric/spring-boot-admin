@@ -480,7 +480,7 @@ Stop the application gracefully (Ctrl+C). It deregisters from Eureka at once and
 
 ### Test Health Status Changes
 
-Stop a monitored service and watch status change from UP → DOWN in Admin UI.
+Stop a monitored service gracefully and it disappears from the Admin UI (see above). If it crashed and Eureka has not yet evicted it, it is shown as OFFLINE until the lease expires. To see a DOWN status, keep the service running and make its health endpoint report DOWN.
 
 ## Advanced Configuration
 

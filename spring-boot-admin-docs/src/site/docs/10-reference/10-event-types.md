@@ -582,20 +582,12 @@ Suppress notifications for specific applications or instances using `FilteringNo
 @Configuration(proxyBeanMethods = false)
 public class NotifierConfig {
 
-	private final InstanceRepository repository;
-
-	private final ObjectProvider<List<Notifier>> otherNotifiers;
-
-	public NotifierConfig(InstanceRepository repository, ObjectProvider<List<Notifier>> otherNotifiers) {
-		this.repository = repository;
-		this.otherNotifiers = otherNotifiers;
-	}
-
 	@Primary
 	@Bean
-	public FilteringNotifier filteringNotifier() {
-		CompositeNotifier delegate = new CompositeNotifier(this.otherNotifiers.getIfAvailable(Collections::emptyList));
-		FilteringNotifier notifier = new FilteringNotifier(delegate, this.repository);
+	public FilteringNotifier filteringNotifier(ObjectProvider<List<Notifier>> otherNotifiers,
+			InstanceRepository repository) {
+		CompositeNotifier delegate = new CompositeNotifier(otherNotifiers.getIfAvailable(Collections::emptyList));
+		FilteringNotifier notifier = new FilteringNotifier(delegate, repository);
 		notifier.addFilter(new ApplicationNameNotificationFilter("my-app", Instant.now().plus(Duration.ofHours(1))));
 		return notifier;
 	}
@@ -603,8 +595,11 @@ public class NotifierConfig {
 ```
 
 Mark the outermost notifier as `@Primary`. Otherwise Spring Boot Admin creates a `CompositeNotifier` that calls both the
-wrapped notifiers and the wrapper, so filtering is bypassed. Do not inject a plain `Notifier delegate` parameter: it is
-ambiguous when several notifiers exist and unsatisfied when none does.
+wrapped notifiers and the wrapper, so filtering is bypassed. Take the other notifiers as an
+`ObjectProvider<List<Notifier>>` bean method parameter, not as a constructor field or a plain `Notifier delegate`
+parameter: the provider works with zero or more other notifiers, a plain `Notifier` is ambiguous when several exist and
+unsatisfied when none does, and the `FilteringNotifier` is itself a `Notifier`, so injecting it through the constructor
+can create a dependency cycle.
 
 Available filters in `de.codecentric.boot.admin.server.notify.filter`:
 
@@ -622,8 +617,8 @@ Use `RemindingNotifier` to send periodic reminders:
 
 @Primary
 @Bean(initMethod = "start", destroyMethod = "stop")
-public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier) {
-	RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, this.repository);
+public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier, InstanceRepository repository) {
+	RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, repository);
 	notifier.setReminderPeriod(Duration.ofMinutes(10));
 	notifier.setCheckReminderInterval(Duration.ofSeconds(60));
 	return notifier;
