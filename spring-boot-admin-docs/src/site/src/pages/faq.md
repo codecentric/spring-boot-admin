@@ -273,11 +273,13 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/assets/**", "/login").permitAll()
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll() // https://github.com/spring-projects/spring-security/issues/11027
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form.loginPage("/login"))
             .logout(logout -> logout.logoutUrl("/logout"))
             .httpBasic(withDefaults())
+            .addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
             .csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
@@ -427,12 +429,26 @@ When health endpoints are secured in Kubernetes, the Admin Server cannot access 
 
 **Solution:** Either:
 
-1. **Make health endpoint public** (for Kubernetes probes):
+1. **Make health endpoint public** (for Kubernetes probes). Expose the endpoint and permit it in the client's Spring
+   Security configuration:
 
 ```properties
-management.endpoint.health.show-details=when-authorized
 management.endpoints.web.exposure.include=health,info
 ```
+
+```java
+@Bean
+public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    http.authorizeHttpRequests(auth -> auth
+        .requestMatchers("/actuator/health/**").permitAll()
+        .anyRequest().authenticated());
+    return http.build();
+}
+```
+
+   Alternatively, keep the endpoint secured and let the Admin Server authenticate by registering the credentials as
+   instance metadata (`spring.boot.admin.client.instance.metadata.user.name` and
+   `spring.boot.admin.client.instance.metadata.user.password`).
 
 2. **Configure separate ports** for management endpoints:
 
@@ -520,13 +536,16 @@ spring.boot.admin.ui.extension-resource-locations=file:///path/to/custom-ui/targ
 
 > **Related Issues:** [#1385](https://github.com/codecentric/spring-boot-admin/issues/1385)
 
-Yes, use the `isEnabled` function in view registration:
+Yes, register an instance view (`parent: 'instances'`) and use the `isEnabled` function. Only instance views receive the
+`instance`; top-level views get `isEnabled` called without arguments.
 
 ```javascript
 viewRegistry.addView({
-  name: 'custom-view',
-  path: '/custom',
+  name: 'instances/custom',
+  parent: 'instances',
+  path: 'custom',
   component: CustomComponent,
+  label: 'Custom',
   isEnabled: ({instance}) => instance.registration.metadata?.['custom-enabled'] === 'true'
 });
 ```

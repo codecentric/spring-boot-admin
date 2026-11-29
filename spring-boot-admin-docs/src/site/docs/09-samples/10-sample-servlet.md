@@ -234,10 +234,18 @@ spring:
 
 ```java title="SecuritySecureConfig.java"
 @Profile("secure")
-@Configuration
+@Configuration(proxyBeanMethods = false)
 public class SecuritySecureConfig {
 
     private final AdminServerProperties adminServer;
+
+    private final SecurityProperties security;
+
+    public SecuritySecureConfig(AdminServerProperties adminServer,
+            SecurityProperties security) {
+        this.adminServer = adminServer;
+        this.security = security;
+    }
 
     @Bean
     protected SecurityFilterChain filterChain(HttpSecurity http)
@@ -245,34 +253,45 @@ public class SecuritySecureConfig {
         SavedRequestAwareAuthenticationSuccessHandler successHandler =
             new SavedRequestAwareAuthenticationSuccessHandler();
         successHandler.setTargetUrlParameter("redirectTo");
-        successHandler.setDefaultTargetUrl(adminServer.path("/"));
+        successHandler.setDefaultTargetUrl(this.adminServer.path("/"));
 
         http.authorizeHttpRequests((authorizeRequests) -> authorizeRequests
-            .requestMatchers(adminServer.path("/assets/**"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/assets/**")))
                 .permitAll()  // Allow static resources
-            .requestMatchers(adminServer.path("/actuator/info"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/actuator/info")))
                 .permitAll()
-            .requestMatchers(adminServer.path("/actuator/health"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/actuator/health")))
                 .permitAll()
-            .requestMatchers(adminServer.path("/login"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/login")))
                 .permitAll()
+            .dispatcherTypeMatchers(DispatcherType.ASYNC)
+                .permitAll()  // https://github.com/spring-projects/spring-security/issues/11027
             .anyRequest()
                 .authenticated())
             .formLogin((formLogin) -> formLogin
-                .loginPage(adminServer.path("/login"))
+                .loginPage(this.adminServer.path("/login"))
                 .successHandler(successHandler))
             .logout((logout) -> logout
-                .logoutUrl(adminServer.path("/logout")))
+                .logoutUrl(this.adminServer.path("/logout")))
             .httpBasic(Customizer.withDefaults());
 
         // CSRF Configuration
-        http.csrf((csrf) -> csrf
-            .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-            .ignoringRequestMatchers(
-                adminServer.path("/instances"),      // Instance registration
-                adminServer.path("/instances/*"),    // Instance deregistration
-                adminServer.path("/actuator/**")     // Actuator endpoints
-            ));
+        http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+            .csrf((csrf) -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(POST, this.adminServer.path("/instances")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(DELETE, this.adminServer.path("/instances/*")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(this.adminServer.path("/actuator/**"))
+                ));
 
         http.rememberMe((rememberMe) -> rememberMe
             .key(UUID.randomUUID().toString())
@@ -302,7 +321,8 @@ public class SecuritySecureConfig {
 
 1. Form-based login with custom page
 2. HTTP Basic authentication support
-3. CSRF protection with token repository
+3. CSRF protection with cookie token repository and `CustomCsrfFilter` (see
+   [Securing Spring Boot Admin Server](/docs/server/security) for the filter's source)
 4. Remember-me functionality (14 days)
 5. Static resources publicly accessible
 6. Health/info endpoints publicly accessible

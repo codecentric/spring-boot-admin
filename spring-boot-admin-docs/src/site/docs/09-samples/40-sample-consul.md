@@ -292,6 +292,11 @@ public static class SecuritySecureConfig {
 }
 ```
 
+:::note
+The Consul sample uses `CookieCsrfTokenRepository` but does not register a `CustomCsrfFilter`. For a production setup,
+add it as described in [Securing Spring Boot Admin Server](/docs/server/security).
+:::
+
 ## How It Works
 
 ### Service Discovery Flow
