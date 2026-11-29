@@ -571,7 +571,15 @@ identity provider. Spring Boot Admin's own login form is not shown, because it i
 Restrict access by roles. The example uses `java.util.List` and `org.springframework.http.HttpMethod` in addition to the
 imports of the complete configuration above. Rules are evaluated in order, so the most specific rules come first:
 `USER` is read-only, while `ADMIN` may also send state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) through the
-actuator proxy (`/instances/*/actuator/**` and `/applications/*/actuator/**`).
+actuator proxy (`/instances/*/actuator/**` and `/applications/*/actuator/**`). Endpoints that expose sensitive data
+(`logfile`, `heapdump`, `threaddump`, `env`, `configprops`) are restricted to `ADMIN` even for `GET`.
+
+:::note
+The UI reads and writes MBean attributes and invokes operations with `POST` requests to the Jolokia endpoint
+(`/instances/*/actuator/jolokia`). With these rules the MBean attribute view therefore requires `ADMIN`; `USER` receives
+`403`. To allow `USER` to use it, permit `POST` on `*/actuator/jolokia` before the generic `POST` rule, but note that
+this also lets `USER` write MBean attributes and invoke MBean operations.
+:::
 
 ```java
 @Bean
@@ -593,12 +601,28 @@ public SecurityFilterChain filterChain(HttpSecurity http,
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
                     .matcher(DELETE, adminServer.path("/instances/*")))
                 .hasAnyRole("CLIENT", "ADMIN")
-                // Only ADMIN can access the logfile endpoint (per instance and per application)
+                // Only ADMIN can access sensitive endpoints (per instance and per application)
                 .requestMatchers(
                     PathPatternRequestMatcher.withDefaults()
                         .matcher(adminServer.path("/instances/*/actuator/logfile")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/applications/*/actuator/logfile")))
+                        .matcher(adminServer.path("/applications/*/actuator/logfile")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/instances/*/actuator/heapdump")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/applications/*/actuator/heapdump")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/instances/*/actuator/threaddump")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/applications/*/actuator/threaddump")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/instances/*/actuator/env")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/applications/*/actuator/env")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/instances/*/actuator/configprops")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/applications/*/actuator/configprops")))
                 .hasRole("ADMIN")
                 // Only ADMIN can unregister all instances of an application
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
@@ -614,7 +638,7 @@ public SecurityFilterChain filterChain(HttpSecurity http,
                             .matcher(method, adminServer.path("/applications/*/actuator/**")))
                     .hasRole("ADMIN");
             }
-            // USER and ADMIN can view everything else (read-only)
+            // USER and ADMIN can view everything else (read-only, except the MBean attribute view, see note above)
             auth.anyRequest().hasAnyRole("USER", "ADMIN");
         })
         .formLogin(formLogin -> formLogin.loginPage(adminServer.path("/login")))

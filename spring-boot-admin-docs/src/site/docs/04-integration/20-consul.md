@@ -279,6 +279,21 @@ spring:
           management-context-path: /management
 ```
 
+With a separate management port, Spring Cloud Consul registers a second Consul service named `my-application-management`.
+The Admin Server would discover it as an additional application without `management-*` metadata and show it as a
+broken instance. Ignore it on the Admin Server:
+
+```yaml title="application.yml (Admin Server)"
+spring:
+  boot:
+    admin:
+      discovery:
+        ignored-services: "*-management"
+```
+
+Alternatively, disable the extra registration on the client with
+`spring.cloud.service-registry.auto-registration.register-management: false`.
+
 ### Custom Health Check Path
 
 ```yaml title="application.yml"

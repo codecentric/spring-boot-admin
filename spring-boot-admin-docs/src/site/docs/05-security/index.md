@@ -212,9 +212,11 @@ requests, logout and `POST /instances` fail with `403`. Use the
 
 ### Scenario 2: Production with Role-Based Access
 
-**Goal**: Different roles for read-only (`USER`) and admin (`ADMIN`) users. `USER` can view everything but cannot send
-state-changing requests through the actuator proxy, delete applications or read logfiles. The `CLIENT` user is for
-registering Spring Boot Admin Clients.
+**Goal**: Different roles for read-only (`USER`) and admin (`ADMIN`) users. `USER` can view most things but cannot send
+state-changing requests through the actuator proxy, delete applications or read sensitive actuator endpoints (`logfile`,
+`heapdump`, `threaddump`, `env`, `configprops`). The MBean attribute view uses `POST` requests to the Jolokia endpoint and
+therefore requires `ADMIN` as well; permitting `POST` on `*/actuator/jolokia` for `USER` would also let `USER` write MBean
+attributes and invoke MBean operations. The `CLIENT` user is for registering Spring Boot Admin Clients.
 
 ```java
 @Configuration
@@ -227,7 +229,12 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .requestMatchers(HttpMethod.POST, "/instances").hasAnyRole("CLIENT", "ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/instances/*").hasAnyRole("CLIENT", "ADMIN")
-                .requestMatchers("/instances/*/actuator/logfile", "/applications/*/actuator/logfile").hasRole("ADMIN")
+                .requestMatchers(
+                    "/instances/*/actuator/logfile", "/applications/*/actuator/logfile",
+                    "/instances/*/actuator/heapdump", "/applications/*/actuator/heapdump",
+                    "/instances/*/actuator/threaddump", "/applications/*/actuator/threaddump",
+                    "/instances/*/actuator/env", "/applications/*/actuator/env",
+                    "/instances/*/actuator/configprops", "/applications/*/actuator/configprops").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/applications/*").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PUT, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
