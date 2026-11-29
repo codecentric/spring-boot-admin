@@ -558,10 +558,12 @@ public class CustomNotifier extends AbstractEventNotifier {
 Subscribe to event stream via REST API:
 
 ```bash
-curl -N http://localhost:8080/instances/events
+curl -N -H "Accept: text/event-stream" http://localhost:8080/instances/events
 ```
 
-Returns Server-Sent Events (SSE) stream:
+With `Accept: application/json` the same endpoint returns a JSON array of all events instead of a stream.
+
+With `Accept: text/event-stream` it returns a Server-Sent Events (SSE) stream:
 
 ```
 data:{"instance":"abc123","version":0,"type":"REGISTERED",...}

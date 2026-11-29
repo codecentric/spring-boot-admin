@@ -212,7 +212,7 @@ spring:
       discovery:
         metadata:
           management-context-path: /actuator  # Use dashes!
-          health-path: /actuator/health
+          health-path: health  # Relative to management-context-path
           # For secured actuators
           user-name: ${actuator.username}
           user-password: ${actuator.password}
@@ -351,7 +351,8 @@ spring:
 
 - `management-context-path` → Where to find actuator endpoints
 - `management-port` → Management port if different from service port
-- `health-path` → Custom health endpoint path
+- `health-path` → Health endpoint path relative to `management-context-path` (default `health`); the health URL is
+  `<management-url>/<health-path>`, so do not repeat the context path here
 - `user-name` / `user-password` → Actuator credentials
 
 ## Custom Actuator Paths
@@ -396,7 +397,20 @@ In Consul UI, services should show:
 - Status: Passing (green) for services whose health endpoint is reachable by Consul. The sample's own check uses the
   default `/actuator/health`, which does not exist with `management.endpoints.web.base-path: /foo` (and requires
   credentials in the secure profile), so it is shown as critical unless you set
-  `spring.cloud.consul.discovery.health-check-path` (for example to `/foo/ping`)
+  `spring.cloud.consul.discovery.health-check-path` (for example to `/foo/ping`). Even then, `/foo/ping` only passes
+  under the `insecure` profile: in the default `secure` profile it requires authentication and Consul's unauthenticated
+  check gets `401`. For `secure`, also send credentials with the check, for example:
+
+  ```yaml
+  spring:
+    cloud:
+      consul:
+        discovery:
+          health-check-path: /foo/ping
+          health-check-headers:
+            Authorization:
+              - "Basic dXNlcjpwYXNzd29yZA=="  # base64 of user:password
+  ```
 - Health check URL displayed
 - Metadata visible
 
@@ -614,6 +628,9 @@ Services show as "failing" in Consul:
    ```
    With the sample's `base-path: /foo` and `path-mapping.health: /ping`, Consul's default check path
    `/actuator/health` does not match; set `spring.cloud.consul.discovery.health-check-path: /foo/ping`.
+   This passes only under the `insecure` profile; in `secure`, also set
+   `spring.cloud.consul.discovery.health-check-headers.Authorization` to a list containing a Basic header value
+   (see "Check Service Health" above).
 
 2. Check health check interval:
    ```yaml

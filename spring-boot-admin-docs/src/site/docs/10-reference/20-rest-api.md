@@ -232,9 +232,12 @@ Subscribe to real-time instance events via Server-Sent Events.
 
 **Endpoint**: `GET /instances/events`
 
-**Response**: `200 OK` (streaming)
+The response depends on the `Accept` header:
 
-**Content-Type**: `text/event-stream`
+- `Accept: text/event-stream`: `200 OK`, streaming (`Content-Type: text/event-stream`)
+- `Accept: application/json`: `200 OK`, a JSON array containing all events (no streaming)
+
+**Streaming Response** (`text/event-stream`):
 
 **Event Format**:
 
@@ -249,7 +252,13 @@ data:{"instance":"abc123","version":2,"type":"ENDPOINTS_DETECTED","timestamp":"2
 **Example**:
 
 ```bash
-curl -N http://localhost:8080/instances/events
+curl -N -H "Accept: text/event-stream" http://localhost:8080/instances/events
+```
+
+**Example (JSON array of all events)**:
+
+```bash
+curl -H "Accept: application/json" http://localhost:8080/instances/events
 ```
 
 **JavaScript Client**:
