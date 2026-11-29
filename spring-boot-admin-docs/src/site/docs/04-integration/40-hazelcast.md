@@ -16,7 +16,8 @@ With Hazelcast clustering:
 - Multiple Admin Server instances share event store
 - No single point of failure
 - Automatic synchronization across nodes
-- Distributed notifications
+- Distributed notifications: sent notifications are deduplicated across nodes, and notification filters can optionally
+  be shared
 
 ## Architecture
 
@@ -82,6 +83,10 @@ flowchart TB
 `spring-boot-starter-hazelcast` is declared as an optional dependency of `spring-boot-admin-server`, so it is not
 pulled in transitively by `spring-boot-admin-starter-server`. Without it, Spring Boot does not auto-configure a
 `HazelcastInstance` and the Admin Server nodes do not form a cluster.
+
+The dependency list above uses the reactive stack (`spring-boot-starter-webflux`). Spring Session with Hazelcast
+(see [Session Persistence](#session-persistence)) is only available on the servlet stack with
+`spring-boot-starter-webmvc`, as used by the Hazelcast sample.
 
 ### Configure Hazelcast
 
@@ -181,6 +186,20 @@ and still applies `spring.boot.admin.event-store.max-log-size-per-aggregate` and
 When the sent-notifications map is disabled, notifications are not deduplicated across the cluster, so every node
 sends its own notifications. When the notification-filters map is disabled, the `notificationFiltersMap` bean is a
 local map, and filters are not shared. All switches are evaluated at runtime and work with AOT.
+
+The notification-filters map is only exposed as the bean `notificationFiltersMap`. Nothing uses it unless your
+application builds a `FilteringNotifier` with it, as described in
+[Sharing notification filters](../02-server/20-Clustering.mdx#sharing-notification-filters):
+
+```java
+@Bean
+@Primary
+public FilteringNotifier filteringNotifier(@Qualifier("mailNotifier") Notifier delegate,
+        InstanceRepository repository,
+        @Qualifier("notificationFiltersMap") ConcurrentMap<String, NotificationFilter> filters) {
+    return new FilteringNotifier(delegate, repository, filters);
+}
+```
 
 These switches apply to Spring Boot Admin's auto-configured beans. If you declare your own `InstanceEventStore` bean,
 it replaces the auto-configured event store, so `event-store-enabled` no longer selects between the Hazelcast and
@@ -302,7 +321,7 @@ server {
 
 ### Session Persistence
 
-Use sticky sessions for the UI:
+Use sticky sessions for the UI. This works with both the reactive and the servlet stack:
 
 ```nginx
 upstream spring_boot_admin {
@@ -312,9 +331,18 @@ upstream spring_boot_admin {
 }
 ```
 
-Or use Spring Session:
+Alternatively, on the servlet stack only, use Spring Session. This requires `spring-boot-starter-webmvc` and Spring
+Security instead of `spring-boot-starter-webflux`, plus Spring Session Hazelcast support:
 
 ```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-security</artifactId>
+</dependency>
 <dependency>
     <groupId>org.springframework.session</groupId>
     <artifactId>spring-session-hazelcast</artifactId>
@@ -322,6 +350,9 @@ Or use Spring Session:
 ```
 
 ```java
+import org.springframework.context.annotation.Configuration;
+import org.springframework.session.hazelcast.config.annotation.web.http.EnableHazelcastHttpSession;
+
 @EnableHazelcastHttpSession
 @Configuration
 public class SessionConfig {
@@ -480,7 +511,7 @@ mapConfig.setMergePolicyConfig(new MergePolicyConfig(
 
 5. **Use Load Balancer**: Distribute traffic across servers
 
-6. **Enable Session Persistence**: For seamless failover
+6. **Enable Session Persistence**: Use sticky sessions, or Spring Session on the servlet stack, for seamless failover
 
 7. **Configure Network Properly**: Especially in Kubernetes/Docker
 
