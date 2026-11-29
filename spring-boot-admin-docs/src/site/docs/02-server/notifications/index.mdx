@@ -61,11 +61,6 @@ How to configure reminders
 ```java title="NotifierConfiguration.java"
 @Configuration
 public class NotifierConfiguration {
-    @Bean
-    public MailNotifier mailNotifier(JavaMailSender mailSender, InstanceRepository repository, TemplateEngine mailNotifierTemplateEngine) {
-        return new MailNotifier(mailSender, repository, mailNotifierTemplateEngine);
-    }
-
     @Primary
     @Bean(initMethod = "start", destroyMethod = "stop")
     public RemindingNotifier remindingNotifier(MailNotifier mailNotifier, InstanceRepository repository) {
@@ -79,6 +74,8 @@ public class NotifierConfiguration {
 
 1. The reminders will be sent every 10 minutes.
 2. Schedules sending of due reminders every 10 seconds.
+
+The `MailNotifier` is the auto-configured bean (bound to `spring.boot.admin.notify.mail.*`) and is injected here. Declaring your own `MailNotifier` bean makes the auto-configured one back off, so its mail properties would no longer be applied unless you annotate your bean with `@ConfigurationProperties("spring.boot.admin.notify.mail")`.
 
 ## Filtering Notifications
 
@@ -122,8 +119,8 @@ public class NotifierConfig {
 
     @Primary
     @Bean(initMethod = "start", destroyMethod = "stop")
-    public RemindingNotifier remindingNotifier() { // (2)
-        RemindingNotifier notifier = new RemindingNotifier(filteringNotifier(), this.repository);
+    public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier) { // (2)
+        RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, this.repository);
         notifier.setReminderPeriod(Duration.ofMinutes(10));
         notifier.setCheckReminderInterval(Duration.ofSeconds(10));
         return notifier;

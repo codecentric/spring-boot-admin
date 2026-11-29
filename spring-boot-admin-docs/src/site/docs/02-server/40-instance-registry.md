@@ -313,13 +313,19 @@ public class CustomInstanceIdGenerator implements InstanceIdGenerator {
 
     @Override
     public InstanceId generateId(Registration registration) {
-        // Custom logic to generate instance ID
+        // Must be deterministic: called on every (re-)registration
         String customId = registration.getName()
-            + "-" + UUID.randomUUID().toString();
+            + "-" + Integer.toHexString(registration.getHealthUrl().hashCode());
         return InstanceId.of(customId);
     }
 }
 ```
+
+:::warning
+`generateId` is called on every registration and clients re-register periodically. The ID must be stable for the same
+instance (e.g. derived from the name and health URL); random values such as `UUID.randomUUID()` create a new instance
+on each registration.
+:::
 
 ## Working with the Repository
 

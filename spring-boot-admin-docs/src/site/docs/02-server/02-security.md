@@ -13,18 +13,44 @@ A Spring Security configuration for your server could look like this:
 
 ```java title="SecuritySecureConfig.java"
 
+import java.io.IOException;
+import java.util.UUID;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.WebUtils;
+
+import de.codecentric.boot.admin.server.config.AdminServerProperties;
 
 @Configuration(proxyBeanMethods = false)
 public class SecuritySecureConfig {
 
 	private final AdminServerProperties adminServer;
 
-	private final SecurityProperties security;
-
-	public SecuritySecureConfig(AdminServerProperties adminServer, SecurityProperties security) {
+	public SecuritySecureConfig(AdminServerProperties adminServer) {
 		this.adminServer = adminServer;
-		this.security = security;
 	}
 
 	@Bean
@@ -85,6 +111,28 @@ public class SecuritySecureConfig {
 		return new BCryptPasswordEncoder();
 	}
 
+	public static class CustomCsrfFilter extends OncePerRequestFilter {
+
+		public static final String CSRF_COOKIE_NAME = "XSRF-TOKEN";
+
+		@Override
+		protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+				FilterChain filterChain) throws ServletException, IOException {
+			CsrfToken csrf = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+			if (csrf != null) {
+				Cookie cookie = WebUtils.getCookie(request, CSRF_COOKIE_NAME);
+				String token = csrf.getToken();
+				if (cookie == null || token != null && !token.equals(cookie.getValue())) {
+					cookie = new Cookie(CSRF_COOKIE_NAME, token);
+					cookie.setPath("/");
+					response.addCookie(cookie);
+				}
+			}
+			filterChain.doFilter(request, response);
+		}
+
+	}
+
 }
 ```
 
@@ -93,8 +141,15 @@ public class SecuritySecureConfig {
 3. Configures login and logout.
 4. Enables HTTP-Basic support. This is needed for the Spring Boot Admin Client to register.
 5. Enables CSRF-Protection using Cookies
-6. Disables CSRF-Protection for the endpoint the Spring Boot Admin Client uses to (de-)register.
-7. Disables CSRF-Protection for the actuator endpoints.
+6. Disables CSRF-Protection for the endpoint the Spring Boot Admin Client uses to (de-)register. This is needed because clients authenticate with HTTP Basic and don't send a CSRF token.
+7. Disables CSRF-Protection for the actuator endpoints, which are called by non-browser clients as well.
+
+:::warning
+The same filter chain also enables form login, which creates a session (`JSESSIONID`). A browser with a logged-in
+session is therefore still exposed to cross-site requests against the exempted endpoints (e.g. `POST /instances`,
+`DELETE /instances/*`, `POST /actuator/**`). Consider setting `SameSite` on the session cookie, or restrict the
+exemptions further (e.g. only for requests carrying an `Authorization` header).
+:::
 
 In case you use the Spring Boot Admin Client, it needs the credentials for accessing the server:
 

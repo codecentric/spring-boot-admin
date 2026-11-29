@@ -174,7 +174,8 @@ with each change:
 public abstract class InstanceEvent implements Serializable {
     private final InstanceId instance;
     private final long version;
-    private final long timestamp;
+    private final Instant timestamp;
+    private final String type;
 
     // ...
 }
