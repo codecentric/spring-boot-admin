@@ -29,7 +29,8 @@ eliminates the need for:
 
 ### Server Setup
 
-Add Eureka Client to your Admin Server:
+Add Eureka Client to your Admin Server (versions are managed by the BOMs described in
+[Integration](../04-integration/index.md#dependency-versions)):
 
 ```xml title="pom.xml"
 <dependency>
@@ -320,12 +321,14 @@ import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.services.InstanceFilter;
 import org.springframework.stereotype.Component;
 
+import java.util.Locale;
+
 @Component
 public class CustomInstanceFilter implements InstanceFilter {
 
     @Override
     public boolean filter(Instance instance) {
-        String name = instance.getRegistration().getName();
+        String name = instance.getRegistration().getName().toLowerCase(Locale.ROOT);
 
         if (name.startsWith("internal-")) {
             return false;
@@ -336,6 +339,8 @@ public class CustomInstanceFilter implements InstanceFilter {
     }
 }
 ```
+
+Eureka registers application names in upper case, so the example lower-cases the name before comparing.
 
 ## Management Context Path
 
@@ -407,10 +412,14 @@ spring:
         default-user-name: admin
         default-password: ${DEFAULT_PASSWORD}
         service-map:
-          my-application:
+          MY-APPLICATION:
             user-name: app-admin
             user-password: ${APP_PASSWORD}
 ```
+
+The `service-map` key is matched exactly (case-sensitive) against the registered service name. Eureka registers
+application names in upper case (`MY-APPLICATION`), so use the upper-case name there. For Consul and Zookeeper, use the
+service name as registered.
 
 ## Advantages of Service Discovery
 

@@ -228,7 +228,14 @@ spring:
 
 #### Via Info Endpoint
 
+`info.*` properties are only exposed when the env info contributor is enabled (`management.info.env.enabled=true`),
+which is disabled by default.
+
 ```yaml title="application.yml"
+management:
+  info:
+    env:
+      enabled: true
 info:
   tags:
     environment: production
