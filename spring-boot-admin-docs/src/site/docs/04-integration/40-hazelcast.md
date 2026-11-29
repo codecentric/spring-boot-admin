@@ -59,6 +59,8 @@ flowchart TB
 
 ### Add Dependencies
 
+The Spring Boot Admin version is managed by the BOM described in [Integration](./index.md#dependency-versions).
+
 ```xml title="pom.xml"
 <dependencies>
     <dependency>
@@ -297,6 +299,9 @@ must apply its own retention limit.
 
 ### Load Balancer Configuration
 
+Save this as `nginx.conf` next to the Compose file below. It is mounted as `/etc/nginx/conf.d/default.conf`, which nginx
+includes inside its `http {}` block.
+
 ```nginx
 upstream spring_boot_admin {
     least_conn;
@@ -413,7 +418,7 @@ services:
     ports:
       - "80:80"
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf
     depends_on:
       - admin1
       - admin2

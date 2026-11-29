@@ -56,6 +56,8 @@ echo ruok | nc localhost 2181
 
 ### Add Dependencies
 
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
+
 ```xml title="pom.xml"
 <dependencies>
     <dependency>
@@ -118,6 +120,8 @@ management:
 ## Configuring Client Applications
 
 ### Add Dependencies
+
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
 
 ```xml title="pom.xml"
 <dependency>
@@ -298,6 +302,7 @@ services:
     ports:
       - "8081:8081"
     environment:
+      - SERVER_PORT=8081
       - SPRING_CLOUD_ZOOKEEPER_CONNECT_STRING=zookeeper:2181
     depends_on:
       - zookeeper

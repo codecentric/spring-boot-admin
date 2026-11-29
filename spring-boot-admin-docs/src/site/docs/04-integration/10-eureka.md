@@ -39,6 +39,8 @@ First, you need a Eureka Server running. Here's a minimal setup:
 
 ### Dependencies
 
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
+
 ```xml title="pom.xml"
 
 <dependency>
@@ -78,6 +80,8 @@ eureka:
 ## Configuring Spring Boot Admin Server
 
 ### Add Dependencies
+
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
 
 Add Eureka client to your Admin Server:
 
@@ -153,6 +157,8 @@ management:
 Applications only need Eureka Client - no Spring Boot Admin Client required!
 
 ### Add Dependencies
+
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
 
 ```xml title="pom.xml"
 
@@ -323,6 +329,8 @@ spring:
 import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.services.InstanceFilter;
 
+import java.util.Locale;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -332,7 +340,7 @@ public class InstanceFilterConfig {
 	@Bean
 	public InstanceFilter customInstanceFilter() {
 		return (Instance instance) -> {
-			String name = instance.getRegistration().getName();
+			String name = instance.getRegistration().getName().toLowerCase(Locale.ROOT);
 
 			if (name.startsWith("eureka") ||
 					name.startsWith("config") ||
@@ -346,6 +354,8 @@ public class InstanceFilterConfig {
 	}
 }
 ```
+
+Eureka registers application names in upper case, so the example lower-cases the name before comparing.
 
 ## Health Check Configuration
 
@@ -424,6 +434,7 @@ services:
     ports:
       - "8081:8081"
     environment:
+      - SERVER_PORT=8081
       - EUREKA_SERVICE_URL=http://eureka:8761
     depends_on:
       - eureka
@@ -534,7 +545,7 @@ eureka:
    ```java
    @Bean
    public InstanceFilter filter() {
-       return instance -> !instance.getRegistration().getName().startsWith("internal-");
+       return instance -> !instance.getRegistration().getName().toLowerCase(Locale.ROOT).startsWith("internal-");
    }
    ```
 

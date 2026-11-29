@@ -66,6 +66,8 @@ Access Consul UI at: `http://localhost:8500`
 
 ### Add Dependencies
 
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
+
 ```xml title="pom.xml"
 <dependencies>
     <dependency>
@@ -142,6 +144,8 @@ spring:
 ## Configuring Client Applications
 
 ### Add Dependencies
+
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
 
 ```xml title="pom.xml"
 <dependency>
@@ -416,6 +420,7 @@ services:
     ports:
       - "8081:8081"
     environment:
+      - SERVER_PORT=8081
       - SPRING_CLOUD_CONSUL_HOST=consul
     depends_on:
       - consul
