@@ -89,12 +89,12 @@ Most secured samples use:
 | Feature           | Servlet | Reactive | Eureka  | Consul  | Zookeeper | Hazelcast | Custom UI | WAR     | MCP     |
 |-------------------|---------|----------|---------|---------|-----------|-----------|-----------|---------|---------|
 | Web Stack         | Servlet | WebFlux  | Servlet | Servlet | Servlet   | Servlet   | Servlet   | Servlet | WebFlux |
-| Security          | ✅       | ✅        | ✅       | ✅       | -         | -         | -         | -       | -       |
+| Security          | ✅       | ✅        | ✅       | ✅       | -         | ✅         | -         | -       | -       |
 | Service Discovery | Static  | Static   | Eureka  | Consul  | Zookeeper | Static    | Static    | Static  | Static  |
 | Clustering        | -       | -        | -       | -       | -         | ✅         | -         | -       | -       |
 | Custom UI         | -       | -        | -       | -       | -         | -         | ✅         | -       | -       |
 | JMX Support       | ✅       | -        | -       | -       | -         | -         | -         | ✅       | -       |
-| Notifications     | ✅       | -        | -       | -       | -         | -         | -         | -       | -       |
+| Notifications     | ✅       | -        | -       | -       | -         | ✅         | -         | -       | -       |
 | MCP Server        | -       | -        | -       | -       | -         | -         | -         | -       | ✅       |
 
 ## Common Configuration
@@ -175,7 +175,7 @@ Features:
 - Dynamic registration
 - No client library needed
 
-### 3. Hazelcast Sample (Recommended for Production)
+### 3. Hazelcast Sample (Clustering Example)
 
 ```bash
 # Start multiple instances

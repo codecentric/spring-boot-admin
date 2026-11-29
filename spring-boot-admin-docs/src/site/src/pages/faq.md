@@ -532,8 +532,8 @@ spring.boot.admin.monitor.info-interval=1m
 
 ```xml
 <dependency>
-    <groupId>de.codecentric</groupId>
-    <artifactId>spring-boot-admin-server-cloud</artifactId>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-hazelcast</artifactId>
 </dependency>
 <dependency>
     <groupId>com.hazelcast</groupId>

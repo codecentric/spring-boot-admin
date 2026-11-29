@@ -50,7 +50,7 @@ flowchart TB
 
 - **High Availability**: No single point of failure
 - **Scalability**: Add more Admin Server instances
-- **Shared State**: All servers see the same application state
+- **Shared State**: All servers share the instance events and notification state, so they all show the same registered applications
 - **Distributed Events**: Events propagated across cluster
 - **Simple Setup**: Minimal configuration required
 
@@ -228,14 +228,8 @@ load the file with `spring.hazelcast.config` as shown above.
 
 ### Kubernetes
 
-For Kubernetes deployments:
-
-```xml
-<dependency>
-    <groupId>com.hazelcast</groupId>
-    <artifactId>hazelcast-kubernetes</artifactId>
-</dependency>
-```
+For Kubernetes deployments, no additional dependency is required. The Kubernetes discovery support
+(`com.hazelcast.kubernetes.*`, `KubernetesConfig`) is part of the `hazelcast` artifact since Hazelcast 5.x.
 
 ```java
 config.getNetworkConfig()
@@ -338,8 +332,6 @@ public class SessionConfig {
 ## Docker Compose Example
 
 ```yaml title="docker-compose.yml"
-version: '3'
-
 services:
   admin1:
     build: ./admin-server
@@ -451,19 +443,22 @@ mapConfig.setMergePolicyConfig(new MergePolicyConfig(
 
 ### Performance Issues
 
-1. **Increase backup count**:
+1. **Use async backups** (lower write latency, at the cost of weaker durability):
    ```java
-   mapConfig.setBackupCount(2);
+   mapConfig.setBackupCount(0).setAsyncBackupCount(1);
    ```
 
-2. **Use async backups**:
+2. **Reduce the number of synchronous backups** if losing events on a member failure is acceptable. Every
+   synchronous backup adds latency to each write:
    ```java
-   mapConfig.setAsyncBackupCount(1);
+   mapConfig.setBackupCount(1);
    ```
 
-3. **Monitor map size**:
+3. **Limit the event history** with `spring.boot.admin.event-store.max-log-size-per-aggregate`.
+
+4. **Monitor map size**:
    ```java
-   IMap map = hazelcastInstance.getMap("spring-boot-admin-event-store");
+   IMap<?, ?> map = hazelcastInstance.getMap("spring-boot-admin-event-store");
    log.info("Map size: {}", map.size());
    ```
 
@@ -477,8 +472,8 @@ mapConfig.setMergePolicyConfig(new MergePolicyConfig(
    ```
 
 3. **Set Event Store Limits**:
-   ```java
-   new HazelcastEventStore(500, map);  // Reasonable limit
+   ```yaml
+   spring.boot.admin.event-store.max-log-size-per-aggregate: 500
    ```
 
 4. **Monitor Cluster Health**: Use Management Center or JMX

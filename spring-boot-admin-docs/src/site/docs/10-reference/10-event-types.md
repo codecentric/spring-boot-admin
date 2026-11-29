@@ -465,7 +465,7 @@ version 6: DEREGISTERED
 Events are stored in the `InstanceEventStore`:
 
 - **InMemoryEventStore**: Non-persistent, lost on restart
-- **HazelcastEventStore**: Distributed, persisted across cluster
+- **HazelcastEventStore**: Distributed and replicated in memory across the cluster; not persisted to disk unless Hazelcast persistence is configured
 
 **Event Compaction**: Old events are compacted to prevent unlimited growth:
 

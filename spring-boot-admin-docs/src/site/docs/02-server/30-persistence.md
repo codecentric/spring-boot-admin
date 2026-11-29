@@ -52,7 +52,9 @@ events are automatically removed when the limit is reached.
 
 ### HazelcastEventStore
 
-For clustered deployments, the `HazelcastEventStore` provides distributed persistence using Hazelcast's `IMap`.
+For clustered deployments, the `HazelcastEventStore` shares events between the cluster nodes using Hazelcast's `IMap`.
+The data is held in memory and replicated across the members; it is not written to disk unless you configure
+Hazelcast persistence yourself.
 
 **Characteristics:**
 
@@ -63,24 +65,28 @@ For clustered deployments, the `HazelcastEventStore` provides distributed persis
 
 **Configuration:**
 
-First, add the Hazelcast dependency:
+First, add the Hazelcast dependencies. `spring-boot-starter-hazelcast` is required, because Spring Boot uses it to create
+the `HazelcastInstance` that Spring Boot Admin detects:
 
 ```xml title="pom.xml"
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-hazelcast</artifactId>
+</dependency>
 <dependency>
     <groupId>com.hazelcast</groupId>
     <artifactId>hazelcast</artifactId>
 </dependency>
 ```
 
-Then configure the Hazelcast-backed event store:
+Then provide a Hazelcast `Config` bean. Spring Boot creates the `HazelcastInstance` from it, and Spring Boot Admin
+auto-configures the `HazelcastEventStore` (including `spring.boot.admin.event-store.*`):
 
 ```java
 import com.hazelcast.config.Config;
 import com.hazelcast.config.MapConfig;
-import com.hazelcast.core.Hazelcast;
-import com.hazelcast.core.HazelcastInstance;
-import com.hazelcast.map.IMap;
-import de.codecentric.boot.admin.server.eventstore.HazelcastEventStore;
+import com.hazelcast.config.MergePolicyConfig;
+import com.hazelcast.spi.merge.PutIfAbsentMergePolicy;
 
 @Configuration
 public class HazelcastConfig {
@@ -96,20 +102,11 @@ public class HazelcastConfig {
         config.addMapConfig(mapConfig);
         return config;
     }
-
-    @Bean
-    public HazelcastInstance hazelcastInstance(Config hazelcastConfig) {
-        return Hazelcast.newHazelcastInstance(hazelcastConfig);
-    }
-
-    @Bean
-    public InstanceEventStore eventStore(HazelcastInstance hazelcastInstance) {
-        IMap<InstanceId, List<InstanceEvent>> map =
-            hazelcastInstance.getMap("spring-boot-admin-event-store");
-        return new HazelcastEventStore(100, map);
-    }
 }
 ```
+
+See [Hazelcast Clustering](../04-integration/40-hazelcast.md) for the complete setup. Declaring your own
+`InstanceEventStore` bean makes the auto-configured Hazelcast event store back off.
 
 **How it works:**
 
