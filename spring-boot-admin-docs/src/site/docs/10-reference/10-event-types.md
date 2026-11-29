@@ -635,7 +635,8 @@ This extends the `NotifierConfig` above: reminding is the outermost notifier (`@
 bean method parameter instead of calling `filteringNotifier()` directly: with `proxyBeanMethods = false` a direct call
 creates a second instance, so the `/notifications/filters` endpoint would act on a different notifier.
 
-Sends reminders for instances still in non-UP status after configured period.
+Sends reminders for instances still in a reminder status after the configured period. By default only `DOWN` and
+`OFFLINE` instances are reminded; change this with `setReminderStatuses(...)`.
 
 ## See Also
 

@@ -509,9 +509,10 @@ For a read-only monitoring deployment, set `spring.boot.admin.mcp.tools.operatio
 ## Sample Application
 
 A runnable sample combining the Web UI and MCP server is available at
-`spring-boot-admin-samples/spring-boot-admin-sample-mcp`. Start it with:
+`spring-boot-admin-samples/spring-boot-admin-sample-mcp`. Build the project once, then start it with:
 
 ```bash
+./mvnw clean install -DskipTests
 ./mvnw spring-boot:run -pl spring-boot-admin-samples/spring-boot-admin-sample-mcp
 ```
 

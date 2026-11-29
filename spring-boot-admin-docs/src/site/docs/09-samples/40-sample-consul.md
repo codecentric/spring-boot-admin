@@ -36,7 +36,7 @@ discover and monitor Spring Boot applications.
 ### macOS
 
 ```bash
-brew install consul
+brew tap hashicorp/tap && brew install hashicorp/tap/consul
 ```
 
 ### Linux
@@ -54,7 +54,7 @@ Download from: https://www.consul.io/downloads
 ### Docker
 
 ```bash
-docker run -d -p 8500:8500 -p 8600:8600/udp --name=consul consul agent -server -ui -bootstrap-expect=1 -client=0.0.0.0
+docker run -d -p 8500:8500 -p 8600:8600/udp --name=consul hashicorp/consul agent -server -ui -bootstrap-expect=1 -client=0.0.0.0
 ```
 
 ### Verify Installation

@@ -522,7 +522,9 @@ This will restart the application. Ensure the restart endpoint is properly secur
 
 ### Shutdown Instance
 
-Gracefully shutdown a Spring Boot application.
+Gracefully shutdown a Spring Boot application. The shutdown endpoint must be exposed and its access enabled, because
+Spring Boot 4 defaults to no access: set `management.endpoint.shutdown.access=unrestricted` (or
+`management.endpoint.shutdown.enabled=true`) on the client.
 
 **Endpoint**: `POST /instances/{id}/actuator/shutdown`
 

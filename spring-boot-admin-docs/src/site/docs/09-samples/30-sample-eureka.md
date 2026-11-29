@@ -475,7 +475,7 @@ Within 5 seconds, it should appear in Admin UI.
 
 #### Deregister Service
 
-Stop the application (Ctrl+C). Within ~40 seconds (lease timeout), it should disappear from Admin UI.
+Stop the application gracefully (Ctrl+C). It deregisters from Eureka at once and disappears from Admin UI after about the registry fetch interval (5 seconds in the sample). If the application crashes instead, Eureka evicts it after the lease expires (about 90 seconds by default; tune with `eureka.instance.lease-expiration-duration-in-seconds`).
 
 ### Test Health Status Changes
 

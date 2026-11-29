@@ -810,28 +810,49 @@ DEBUG StatusUpdater - Status updated: UP
 
 ### Monitor Status Updates
 
-Listen to `InstanceStatusChangedEvent`:
+Instance events are not Spring `ApplicationEvent`s, so subscribe to the `InstanceEventStore` and filter for `InstanceStatusChangedEvent`:
 
 ```java
 package com.example.admin;
 
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 
 import de.codecentric.boot.admin.server.domain.events.InstanceStatusChangedEvent;
+import de.codecentric.boot.admin.server.eventstore.InstanceEventStore;
 
 @Component
 public class StatusChangeLogger {
 
     private static final Logger log = LoggerFactory.getLogger(StatusChangeLogger.class);
 
-    @EventListener
-    public void onStatusChanged(InstanceStatusChangedEvent event) {
-        log.info("Status of instance {} changed to {}",
-            event.getInstance(),
-            event.getStatusInfo().getStatus());
+    private final InstanceEventStore eventStore;
+
+    private Disposable subscription;
+
+    public StatusChangeLogger(InstanceEventStore eventStore) {
+        this.eventStore = eventStore;
+    }
+
+    @PostConstruct
+    void subscribe() {
+        this.subscription = Flux.from(this.eventStore)
+            .ofType(InstanceStatusChangedEvent.class)
+            .subscribe((event) -> log.info("Status of instance {} changed to {}",
+                event.getInstance(),
+                event.getStatusInfo().getStatus()));
+    }
+
+    @PreDestroy
+    void unsubscribe() {
+        if (this.subscription != null) {
+            this.subscription.dispose();
+        }
     }
 }
 ```

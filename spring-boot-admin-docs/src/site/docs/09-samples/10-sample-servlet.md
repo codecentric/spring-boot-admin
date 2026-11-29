@@ -25,7 +25,6 @@ self-monitoring.
 - Custom notifier implementation
 - HTTP exchange tracking
 - Audit event logging
-- JDBC-backed sessions (in-memory HSQL database in the sample)
 - Custom actuator endpoint
 - JMX support via Jolokia
 
@@ -448,28 +447,6 @@ spring:
             enabled: false
 ```
 
-## Session Management
-
-The sample stores sessions via JDBC, but in an in-memory HSQL database, so sessions are lost on restart:
-
-```java
-@Bean
-public EmbeddedDatabase dataSource() {
-    return new EmbeddedDatabaseBuilder()
-        .setType(EmbeddedDatabaseType.HSQL)
-        .addScript("org/springframework/session/jdbc/schema-hsqldb.sql")
-        .build();
-}
-```
-
-**Benefits**:
-
-- Session persistence across restarts when backed by an external database (not the in-memory HSQL database used in the sample)
-- Support for clustered deployments
-- Built-in session cleanup
-
-To keep sessions across restarts, configure an external database instead of the embedded one.
-
 ## Testing the Sample
 
 ### Access the UI
@@ -540,7 +517,6 @@ When deploying, consider:
 2. **Mail Server**: Configure SMTP for real notifications
 3. **Security**: Use external user store (LDAP/OAuth2)
 4. **HTTPS**: Enable TLS/SSL
-5. **Session Store**: Use Redis or external database
 
 Example deployment configuration:
 
@@ -667,7 +643,7 @@ This sample demonstrates:
 
 ✅ **Complete Deployment Setup**
 
-- Security, session management, notifications
+- Security, notifications
 
 ✅ **Self-Monitoring Pattern**
 

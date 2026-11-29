@@ -327,10 +327,8 @@ Monitor thread usage:
 
 ```bash
 # Check thread count (should be low)
-jcmd <pid> Thread.print | grep "nioEventLoopGroup" | wc -l
+jcmd <pid> Thread.print | grep "reactor-http-nio" | wc -l
 ```
-
-Expected: ~4-8 threads vs. hundreds in servlet mode under load
 
 ### Performance Testing
 

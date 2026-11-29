@@ -12,7 +12,7 @@ Admin 3.x to 4.x.
 
 Before upgrading to Spring Boot Admin 4, ensure your application meets these requirements:
 
-- **Spring Boot 4.0+** - Spring Boot Admin 4 requires Spring Boot 4.0 or higher
+- **Spring Boot 4.x** - Spring Boot Admin 4.x.y requires Spring Boot 4.x with the same minor version (for example, Spring Boot Admin 4.1.x requires Spring Boot 4.1.x)
 - **Java 17+** - Minimum Java version is 17
 - **Review dependencies** - Check that all third-party dependencies are compatible with Spring Boot 4
 
@@ -224,8 +224,8 @@ Update your `pom.xml`:
 
 ```xml
 <properties>
-    <spring-boot.version>4.0.0</spring-boot.version>
-    <spring-boot-admin.version>4.0.0</spring-boot-admin.version>
+    <spring-boot.version>4.1.2</spring-boot.version>
+    <spring-boot-admin.version>4.1.4</spring-boot-admin.version>
 </properties>
 
 <dependencies>
@@ -321,7 +321,7 @@ If you encounter issues during the upgrade:
 
 **Key Changes:**
 
-- ✅ Update to Spring Boot 4.0+
+- ✅ Update to Spring Boot 4.x (same minor as Spring Boot Admin)
 - ✅ Replace `org.springframework.lang.Nullable` with `org.jspecify.annotations.Nullable`
 - ✅ Migrate client from `WebClient` to `RestClient`
 - ✅ Replace deprecated `prefer-ip` with `service-host-type`
