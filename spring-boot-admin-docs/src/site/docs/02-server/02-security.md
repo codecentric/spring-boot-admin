@@ -9,7 +9,22 @@ Since there are several approaches on solving authentication and authorization i
 Boot Admin doesn't ship a default one. By default `spring-boot-admin-server-ui` provides a login page and a logout
 button.
 
+First add Spring Security to your server, as `spring-boot-admin-starter-server` does not bring it:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-security</artifactId>
+</dependency>
+```
+
 A Spring Security configuration for your server could look like this:
+
+:::note
+The following configuration is for the servlet stack only. For a WebFlux (reactive) server see the security
+configuration in [Reactive Sample](../09-samples/20-sample-reactive.md) and
+[Server Authentication](../05-security/10-server-authentication.md).
+:::
 
 ```java title="SecuritySecureConfig.java"
 
@@ -155,8 +170,8 @@ In case you use the Spring Boot Admin Client, it needs the credentials for acces
 
 ```yaml title="application.yml"
 spring.boot.admin.client:
-  username: sba-client
-  password: s3cret
+  username: user
+  password: password
 ```
 
 For a complete sample look
