@@ -348,20 +348,27 @@ The Spring Boot Admin Client does not publish its own registration events. The `
 registers the application on `ApplicationReadyEvent` and deregisters it on `ContextClosedEvent`.
 
 On the Admin Server, registrations are published as `InstanceEvent`s (e.g. `InstanceRegisteredEvent`,
-`InstanceDeregisteredEvent`):
+`InstanceDeregisteredEvent`). These are not Spring `ApplicationEvent`s, so `@EventListener` does not receive them.
+This is a **server-side** feature: subscribe to the `InstanceEventStore` in the Admin Server application (or implement
+a notifier based on `AbstractEventNotifier#doNotify`). See [Event Types](../10-reference/10-event-types.md) for details.
 
 ```java
 @Component
 public class InstanceEventListener {
 
-    @EventListener
-    public void onRegistration(InstanceRegisteredEvent event) {
-        log.info("Registered instance: {}", event.getInstance());
+    private static final Logger log = LoggerFactory.getLogger(InstanceEventListener.class);
+
+    public InstanceEventListener(InstanceEventStore eventStore) {
+        Flux.from(eventStore).subscribe(this::onEvent);
     }
 
-    @EventListener
-    public void onDeregistration(InstanceDeregisteredEvent event) {
-        log.info("Deregistered instance: {}", event.getInstance());
+    private void onEvent(InstanceEvent event) {
+        if (event instanceof InstanceRegisteredEvent) {
+            log.info("Registered instance: {}", event.getInstance());
+        }
+        else if (event instanceof InstanceDeregisteredEvent) {
+            log.info("Deregistered instance: {}", event.getInstance());
+        }
     }
 }
 ```
@@ -383,10 +390,10 @@ public class CustomApplicationRegistrator implements ApplicationRegistrator {
 
     public CustomApplicationRegistrator(ApplicationFactory applicationFactory,
             RegistrationClient registrationClient,
-            @Value("${spring.boot.admin.client.url}") String adminUrl) {
+            ClientProperties client) {
         this.applicationFactory = applicationFactory;
         this.registrationClient = registrationClient;
-        this.adminUrl = adminUrl;
+        this.adminUrl = client.getAdminUrl()[0];
     }
 
     @Override

@@ -50,11 +50,14 @@ public class CloudFoundryMetadataContributor implements MetadataContributor {
 
     @Override
     public Map<String, String> getMetadata() {
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("applicationId", vcapApplication.getApplicationId());
-        metadata.put("instanceId", vcapApplication.getInstanceId());
-        // Additional CF metadata
-        return metadata;
+        if (StringUtils.hasText(cfApplicationProperties.getApplicationId())
+                && StringUtils.hasText(cfApplicationProperties.getInstanceIndex())) {
+            Map<String, String> map = new HashMap<>();
+            map.put("applicationId", cfApplicationProperties.getApplicationId());
+            map.put("instanceId", cfApplicationProperties.getInstanceIndex());
+            return map;
+        }
+        return Collections.emptyMap();
     }
 }
 ```
@@ -139,9 +142,9 @@ public class CustomMetadataContributor implements MetadataContributor {
     private final BuildProperties buildProperties;
 
     public CustomMetadataContributor(Environment environment,
-                                    @Autowired(required = false) BuildProperties buildProperties) {
+                                    ObjectProvider<BuildProperties> buildProperties) {
         this.environment = environment;
-        this.buildProperties = buildProperties;
+        this.buildProperties = buildProperties.getIfAvailable();
     }
 
     @Override
