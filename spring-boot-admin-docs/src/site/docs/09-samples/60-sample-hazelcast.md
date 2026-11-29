@@ -52,7 +52,11 @@ All instances automatically form a cluster and share:
 
 - Instance events
 - The registered applications (the instance state is rebuilt from the shared events)
-- Notification state (sent notifications and notification filters)
+- Notification state (sent notifications)
+
+The notification filters map is only made available as the bean `notificationFiltersMap`; filters are shared across
+the cluster only if you pass it to your own `FilteringNotifier`, see
+[Sharing notification filters](../02-server/20-Clustering.mdx#sharing-notification-filters).
 
 Each instance polls all registered applications itself, see [Clustering](../02-server/20-Clustering.mdx).
 
@@ -99,8 +103,8 @@ public Config hazelcastConfig() {
                 new EvictionConfig().setEvictionPolicy(EvictionPolicy.LRU).setMaxSizePolicy(MaxSizePolicy.PER_NODE))
         .setMergePolicyConfig(new MergePolicyConfig(PutIfAbsentMergePolicy.class.getName(), 100));
 
-    // This map is used to share notification filter rules across all cluster nodes.
-    // Filters added on one node will automatically be visible to all other nodes.
+    // This map is available as bean "notificationFiltersMap". Filters are only shared across the cluster
+    // if you pass it to your own FilteringNotifier.
     MapConfig notificationFiltersMap = new MapConfig(DEFAULT_NAME_NOTIFICATION_FILTERS_MAP)
         .setInMemoryFormat(InMemoryFormat.OBJECT)
         .setBackupCount(1)
@@ -125,7 +129,7 @@ public Config hazelcastConfig() {
 
 - **Event Store**: Reliable storage with 1 backup
 - **Sent Notifications**: LRU eviction to prevent memory growth
-- **Notification Filters**: Shared across all nodes
+- **Notification Filters**: Map available as `notificationFiltersMap`; wire it into your `FilteringNotifier` to share filters (see [Clustering](../02-server/20-Clustering.mdx#sharing-notification-filters))
 - **Cluster**: TCP/IP discovery on localhost
 - **JMX**: Enabled for monitoring
 

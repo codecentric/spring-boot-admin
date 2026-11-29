@@ -192,6 +192,26 @@ Spring Boot Admin 4 manages the Jolokia Spring Boot integration **`org.jolokia:j
   version documentation. See the [JMX-Bean Management](../03-client/10-client-features.md#jmx-bean-management)
   section for the exact dependency coordinates per Spring Boot version.
 
+### 5. Jackson 3
+
+**What Changed:**
+
+Spring Boot 4 uses Jackson 3 (`tools.jackson`) by default, and the Spring Boot Admin Server builds on it. The
+server's Jackson module (`AdminServerModule`) is a `tools.jackson.databind.module.SimpleModule` and is registered as a
+bean in the server's web configuration. Its custom serializers, deserializers and mixins are written against
+`tools.jackson.databind`. Note that the Jackson annotations (`com.fasterxml.jackson.annotation`) keep their package.
+
+**Action Required:**
+
+If you use a custom Jackson 2 `ObjectMapper` or Jackson 2 modules together with Spring Boot Admin types, migrate them
+to Jackson 3 (`tools.jackson`). To use the Admin Server module with your own mapper, add it to a `JsonMapper` builder:
+
+```java
+JsonMapper.Builder builder = JsonMapper.builder();
+builder.addModule(new AdminServerModule(metadataKeysToSanitize));
+JsonMapper mapper = builder.build();
+```
+
 ---
 
 ## Migration Checklist

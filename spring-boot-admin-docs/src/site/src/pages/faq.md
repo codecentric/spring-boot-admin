@@ -277,11 +277,24 @@ public class SecurityConfig {
             )
             .formLogin(form -> form.loginPage("/login"))
             .logout(logout -> logout.logoutUrl("/logout"))
-            .httpBasic(withDefaults());
+            .httpBasic(withDefaults())
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+                    PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+                ));
         return http.build();
     }
 }
 ```
+
+The CSRF block is required: clients register via `POST /instances` (which would otherwise get `403`), and the UI
+reads the `XSRF-TOKEN` cookie. The UI also needs a filter that writes this cookie on every request
+(`CustomCsrfFilter`). See [Securing Spring Boot Admin Server](/docs/server/security) for the complete
+configuration.
 
 ### CORS errors when accessing client applications
 
@@ -439,7 +452,7 @@ This happens with multi-port services (e.g., HTTP + gRPC).
 **Solution:** Explicitly configure the management base URL:
 
 ```properties
-spring.boot.admin.client.instance.management-base-url=http://my-service:8081/actuator
+spring.boot.admin.client.instance.management-base-url=http://my-service:8081
 ```
 
 ### Liveness probe failures causing cascading restarts

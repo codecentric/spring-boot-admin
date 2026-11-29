@@ -343,22 +343,31 @@ public class CustomNotifier extends AbstractEventNotifier {
 ### Notifier Configuration
 
 ```java title="NotifierConfig.java"
-@Configuration
+@Configuration(proxyBeanMethods = false)
 public class NotifierConfig {
+
+    private final InstanceRepository repository;
+
+    private final ObjectProvider<List<Notifier>> otherNotifiers;
+
+    public NotifierConfig(InstanceRepository repository, ObjectProvider<List<Notifier>> otherNotifiers) {
+        this.repository = repository;
+        this.otherNotifiers = otherNotifiers;
+    }
 
     @Bean
     public FilteringNotifier filteringNotifier() {
         CompositeNotifier delegate = new CompositeNotifier(
-            otherNotifiers.getIfAvailable(Collections::emptyList)
+            this.otherNotifiers.getIfAvailable(Collections::emptyList)
         );
-        return new FilteringNotifier(delegate, repository);
+        return new FilteringNotifier(delegate, this.repository);
     }
 
     @Primary
     @Bean(initMethod = "start", destroyMethod = "stop")
-    public RemindingNotifier remindingNotifier() {
+    public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier) {
         RemindingNotifier notifier = new RemindingNotifier(
-            filteringNotifier(), repository
+            filteringNotifier, this.repository
         );
         notifier.setReminderPeriod(Duration.ofMinutes(10));
         notifier.setCheckReminderInterval(Duration.ofSeconds(10));

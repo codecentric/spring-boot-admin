@@ -241,9 +241,9 @@ Subscribe to real-time instance events via Server-Sent Events.
 ```
 data:{"instance":"abc123","version":0,"type":"REGISTERED","timestamp":"2026-02-07T10:00:00Z","registration":{...}}
 
-data:{"instance":"abc123","version":1,"type":"ENDPOINTS_DETECTED","timestamp":"2026-02-07T10:00:05Z","endpoints":[...]}
+data:{"instance":"abc123","version":1,"type":"STATUS_CHANGED","timestamp":"2026-02-07T10:00:05Z","statusInfo":{"status":"UP"}}
 
-data:{"instance":"abc123","version":2,"type":"STATUS_CHANGED","timestamp":"2026-02-07T10:00:10Z","statusInfo":{"status":"UP"}}
+data:{"instance":"abc123","version":2,"type":"ENDPOINTS_DETECTED","timestamp":"2026-02-07T10:00:06Z","endpoints":[...]}
 ```
 
 **Example**:
