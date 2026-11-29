@@ -77,6 +77,7 @@ package com.example.admin;
 
 import java.util.UUID;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -131,6 +132,9 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
                     .matcher(adminServer.path("/actuator/health")))
+                .permitAll()
+                // Async dispatches are already authorized (spring-security#11027)
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
                 // Require authentication for all other requests
                 .anyRequest().authenticated()
@@ -359,42 +363,28 @@ CREATE UNIQUE INDEX ix_auth_username ON authorities (username, authority);
 
 ### LDAP Authentication
 
-Authenticate against an LDAP server:
+Authenticate against an LDAP server. Add `spring-boot-starter-ldap` and keep the `SecurityFilterChain` of the
+[complete configuration](#complete-security-configuration), including its CSRF handling. With the properties below,
+Spring Boot's `LdapAutoConfiguration` creates a `ContextSource` for your LDAP server, which the
+`AuthenticationManager` uses to bind users:
 
 ```java
-@Bean
-public SecurityFilterChain filterChain(HttpSecurity http,
-                                       AdminServerProperties adminServer) throws Exception {
-    http
-        .authorizeHttpRequests(/* ... */)
-        .formLogin(/* ... */)
-        .logout(/* ... */)
-        .httpBasic(Customizer.withDefaults());
-
-    return http.build();
-}
-
 @Configuration
 public static class LdapConfig {
-
-    @Bean
-    public EmbeddedLdapServerContextSourceFactoryBean contextSourceFactoryBean() {
-        EmbeddedLdapServerContextSourceFactoryBean factory =
-            new EmbeddedLdapServerContextSourceFactoryBean();
-        factory.setPort(8389);
-        return factory;
-    }
 
     @Bean
     public AuthenticationManager authenticationManager(BaseLdapPathContextSource contextSource) {
         LdapBindAuthenticationManagerFactory factory =
             new LdapBindAuthenticationManagerFactory(contextSource);
         factory.setUserDnPatterns("uid={0},ou=people");
-        factory.setUserDetailsContextMapper(new PersonContextMapper());
         return factory.createAuthenticationManager();
     }
 }
 ```
+
+`LdapBindAuthenticationManagerFactory` is in `org.springframework.security.config.ldap` and
+`BaseLdapPathContextSource` is in `org.springframework.ldap.core.support`. Adapt the user DN pattern to your
+directory layout.
 
 **Configuration**:
 
@@ -405,6 +395,20 @@ spring:
     base: dc=company,dc=com
     username: cn=admin,dc=company,dc=com
     password: ${LDAP_PASSWORD}
+```
+
+For local development and tests, you can instead start an embedded LDAP server (requires UnboundID on the
+classpath). Define this bean **instead of** relying on `spring.ldap.*`; the `spring.ldap.*` properties are then not
+used:
+
+```java
+@Bean
+public EmbeddedLdapServerContextSourceFactoryBean contextSourceFactoryBean() {
+    EmbeddedLdapServerContextSourceFactoryBean factory =
+        new EmbeddedLdapServerContextSourceFactoryBean();
+    factory.setPort(8389);
+    return factory;
+}
 ```
 
 ### OAuth2 / OIDC
@@ -479,8 +483,8 @@ public SecurityFilterChain filterChain(HttpSecurity http,
     return http.build();
 }
 
-// Spring Boot's UserDetailsServiceAutoConfiguration backs off once a
-// ClientRegistrationRepository exists, so spring.security.user.* is ignored.
+// With oauth2-client on the classpath, Spring Boot only creates its default in-memory
+// user if spring.security.user.name or .password is set explicitly.
 // Define the Basic-auth user for registering clients explicitly.
 @Bean
 public InMemoryUserDetailsManager userDetailsService(PasswordEncoder passwordEncoder) {
@@ -503,7 +507,9 @@ local username/password form and has no link to your identity provider.
 :::
 
 Keep `httpBasic()` and the `userDetailsService` bean, otherwise Spring Boot Admin Clients cannot register with their
-Basic credentials: with OAuth2 on the classpath, Spring Boot no longer creates a user from `spring.security.user.*`.
+Basic credentials: with OAuth2 on the classpath, Spring Boot only creates its default in-memory user if
+`spring.security.user.name` or `spring.security.user.password` is set explicitly. The explicit `UserDetailsService`
+bean above does not depend on that.
 Keep the CSRF exemptions for `POST /instances`, `DELETE /instances/*` and `/actuator/**`, otherwise client
 registration is rejected with `403` (or `401` when the error page itself requires authentication). See
 [CSRF Protection](./30-csrf-protection.md).
@@ -541,11 +547,27 @@ public SecurityFilterChain filterChain(HttpSecurity http,
             .requestMatchers(PathPatternRequestMatcher.withDefaults()
                 .matcher(adminServer.path("/instances/*/actuator/logfile")))
             .hasRole("ADMIN")
+            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
             // USER and ADMIN can view everything else
             .anyRequest().hasAnyRole("USER", "ADMIN")
         )
         .formLogin(formLogin -> formLogin.loginPage(adminServer.path("/login")))
         .httpBasic(Customizer.withDefaults());
+
+    // CustomCsrfFilter: see "Custom CSRF Filter" above
+    http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+        .csrf(csrf -> csrf
+            .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+            .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+            .ignoringRequestMatchers(
+                PathPatternRequestMatcher.withDefaults()
+                    .matcher(POST, adminServer.path("/instances")),
+                PathPatternRequestMatcher.withDefaults()
+                    .matcher(DELETE, adminServer.path("/instances/*")),
+                PathPatternRequestMatcher.withDefaults()
+                    .matcher(adminServer.path("/actuator/**"))
+            )
+        );
 
     return http.build();
 }
@@ -815,6 +837,7 @@ package com.example.admin;
 
 import java.util.UUID;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -867,6 +890,8 @@ public class AdminServerConfig {
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
                     .matcher(adminServer.path("/actuator/health")))
+                .permitAll()
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
                 .anyRequest().authenticated()
             )

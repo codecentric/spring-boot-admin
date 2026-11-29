@@ -48,6 +48,7 @@ CSRF attacks trick authenticated users into performing unwanted actions:
 ```java
 package com.example.admin;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -81,6 +82,9 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
                     .matcher(adminServer.path("/login")))
+                .permitAll()
+                // Async dispatches are already authorized (spring-security#11027)
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
                 .anyRequest().authenticated()
             )
@@ -439,10 +443,13 @@ server:
 **Options**:
 
 - `strict`: Cookie only sent for same-site requests (most secure)
-- `lax`: Cookie sent for top-level navigation (default)
+- `lax`: Cookie sent for top-level navigation
 - `none`: Cookie sent for all requests (requires `secure=true`)
 
-**Recommendation**: Use `lax` for Admin Server (allows direct navigation).
+Spring Boot does not set a default: without `server.servlet.session.cookie.same-site`, no `SameSite` attribute is
+sent and the browser's own default applies.
+
+**Recommendation**: Set `lax` or `strict` explicitly. `lax` allows direct navigation to the Admin Server.
 
 ---
 
@@ -529,25 +536,26 @@ new AntPathRequestMatcher("/instances", POST.name())
 
 ## Advanced Configuration
 
-### Custom Token Header/Cookie Names
+### Custom Token Header/Parameter Names
+
+The header and parameter names are handed to the UI through the `_csrf` request attribute (`sba-settings.js`), so
+you can change them on the repository:
 
 ```java
-CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
-repository.setCookieName("MY-CSRF-TOKEN");
+CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 repository.setHeaderName("X-MY-CSRF-TOKEN");
 repository.setParameterName("_csrf");
-repository.setCookieCustomizer(cookie -> cookie.httpOnly(false));
 
 http.csrf(csrf -> csrf
     .csrfTokenRepository(repository)
 )
 ```
 
-Update `CustomCsrfFilter` accordingly:
-
-```java
-public static final String CSRF_COOKIE_NAME = "MY-CSRF-TOKEN";
-```
+:::warning
+Do not rename the cookie. The Admin UI only reads the cookie `XSRF-TOKEN` (for the logout form and, through
+Axios, for the request header). `CustomCsrfFilter` must keep writing `XSRF-TOKEN`, otherwise UI `POST` requests and
+logout are rejected with `403`.
+:::
 
 ### Conditional CSRF Protection
 
@@ -570,40 +578,12 @@ type (e.g. requests authenticated with HTTP Basic or a bearer token instead of a
 
 ### Multiple Security Filter Chains
 
-Separate CSRF rules for UI and API:
-
-```java
-@Configuration
-public class SecurityConfig {
-
-    @Bean
-    @Order(1)
-    public SecurityFilterChain apiFilterChain(HttpSecurity http,
-                                              AdminServerProperties adminServer) throws Exception {
-        http
-            .securityMatcher(adminServer.path("/api/**"))
-            .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
-            .httpBasic(Customizer.withDefaults())
-            .csrf(csrf -> csrf.disable());  // No CSRF for API
-
-        return http.build();
-    }
-
-    @Bean
-    @Order(2)
-    public SecurityFilterChain uiFilterChain(HttpSecurity http,
-                                             AdminServerProperties adminServer) throws Exception {
-        http
-            .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
-            .formLogin(/* ... */)
-            .csrf(csrf -> csrf  // CSRF for UI
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-            );
-
-        return http.build();
-    }
-}
-```
+The Admin Server does not expose a separate `/api/**` namespace: the UI and the registration endpoints share the same
+paths (`/instances`, `/applications`, ...). Splitting them into several filter chains is therefore usually not
+necessary. Use one `SecurityFilterChain` with the CSRF exemptions shown in the
+[complete example](#complete-example) instead. If you add further chains for your own endpoints, give them a
+`securityMatcher` on those paths and leave the Admin Server chain without a `securityMatcher` (and with the lowest
+precedence), so it still covers everything else.
 
 ---
 
@@ -629,6 +609,7 @@ package com.example.admin;
 
 import java.util.UUID;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -679,6 +660,9 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
                     .matcher(adminServer.path("/actuator/health")))
+                .permitAll()
+                // Async dispatches are already authorized (spring-security#11027)
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
                 .anyRequest().authenticated()
             )

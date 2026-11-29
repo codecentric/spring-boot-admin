@@ -94,20 +94,30 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/assets/**").permitAll()
                 .requestMatchers("/login").permitAll()
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .anyRequest().authenticated()
             )
             .formLogin(formLogin -> formLogin.loginPage("/login"))
-            .httpBasic(Customizer.withDefaults())
-            .csrf(csrf -> csrf.ignoringRequestMatchers(
-                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
-                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
-                PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
-            ));
+            .httpBasic(Customizer.withDefaults());
+
+        // CustomCsrfFilter: see CSRF Protection
+        http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+                    PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+                ));
 
         return http.build();
     }
 }
 ```
+
+This is a condensed version without a context path. See [Server Authentication](./10-server-authentication.md#complete-security-configuration)
+for the complete configuration including `CustomCsrfFilter` and imports.
 
 ### Client with Secured Actuator
 
@@ -216,17 +226,24 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/assets/**", "/login").permitAll()
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .requestMatchers(HttpMethod.DELETE, "/instances/*").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/instances").hasRole("ADMIN")
                 .anyRequest().hasAnyRole("ADMIN", "USER")
             )
             .formLogin(formLogin -> formLogin.loginPage("/login"))
-            .httpBasic(Customizer.withDefaults())
-            .csrf(csrf -> csrf.ignoringRequestMatchers(
-                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
-                PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
-                PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
-            ));
+            .httpBasic(Customizer.withDefaults());
+
+        // CustomCsrfFilter: see CSRF Protection
+        http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+                    PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+                ));
 
         return http.build();
     }

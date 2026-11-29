@@ -559,8 +559,8 @@ spring:
     consul:
       discovery:
         metadata:
-          user.name: actuator
-          user.password: ${ACTUATOR_PASSWORD}
+          user-name: actuator
+          user-password: ${ACTUATOR_PASSWORD}
 ```
 
 **Kubernetes ConfigMap**:
