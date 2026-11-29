@@ -324,6 +324,12 @@ eureka:
       tags.environment: ${APP_ENV}
 ```
 
+:::note
+`user-name`/`user-password` and `username`/`userpassword` are equivalent to `user.name`/`user.password`. The credentials
+are sent to the server as metadata and are visible to anyone who can read the registry or the metadata. The server only
+masks values of keys matching its sanitize patterns in its API output.
+:::
+
 #### Consul
 
 ```yaml title="application.yml"

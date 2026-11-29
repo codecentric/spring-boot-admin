@@ -377,14 +377,15 @@ public class CustomApplicationRegistrator implements ApplicationRegistrator {
     private static final Logger log = LoggerFactory.getLogger(CustomApplicationRegistrator.class);
 
     private final ApplicationFactory applicationFactory;
-    private final RestClient restClient;
+    private final RegistrationClient registrationClient;
     private final String adminUrl;
     private volatile String registeredId;
 
-    public CustomApplicationRegistrator(ApplicationFactory applicationFactory, RestClient restClient,
+    public CustomApplicationRegistrator(ApplicationFactory applicationFactory,
+            RegistrationClient registrationClient,
             @Value("${spring.boot.admin.client.url}") String adminUrl) {
         this.applicationFactory = applicationFactory;
-        this.restClient = restClient;
+        this.registrationClient = registrationClient;
         this.adminUrl = adminUrl;
     }
 
@@ -393,13 +394,7 @@ public class CustomApplicationRegistrator implements ApplicationRegistrator {
         Application application = applicationFactory.createApplication();
 
         try {
-            Map<String, Object> response = restClient.post()
-                .uri(adminUrl + "/instances")
-                .body(application)
-                .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
-
-            this.registeredId = (String) response.get("id");
+            this.registeredId = registrationClient.register(adminUrl, application);
             log.info("Registered as: {}", registeredId);
             return true;
         } catch (Exception e) {
@@ -412,10 +407,7 @@ public class CustomApplicationRegistrator implements ApplicationRegistrator {
     public void deregister() {
         if (registeredId != null) {
             try {
-                restClient.delete()
-                    .uri(adminUrl + "/instances/" + registeredId)
-                    .retrieve()
-                    .toBodilessEntity();
+                registrationClient.deregister(adminUrl, registeredId);
                 log.info("Deregistered successfully");
             } catch (Exception e) {
                 log.error("Deregistration failed", e);
