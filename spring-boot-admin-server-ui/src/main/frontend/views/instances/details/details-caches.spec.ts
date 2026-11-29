@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/vue';
+import { screen, waitFor } from '@testing-library/vue';
 import { HttpResponse, http } from 'msw';
 import { expect, it } from 'vitest';
 
@@ -56,12 +56,14 @@ it.each([
         'result:hit',
       ]);
     }
-    expect(queries).toEqual(
-      expect.arrayContaining([
-        ['cache.gets', tag + ':products', 'result:hit'],
-        ['cache.gets', tag + ':products', 'result:miss'],
-        ['cache.size', tag + ':products'],
-      ]),
+    await waitFor(() =>
+      expect(queries).toEqual(
+        expect.arrayContaining([
+          ['cache.gets', tag + ':products', 'result:hit'],
+          ['cache.gets', tag + ':products', 'result:miss'],
+          ['cache.size', tag + ':products'],
+        ]),
+      ),
     );
   },
 );
