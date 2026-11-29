@@ -385,23 +385,23 @@ Use `FilteringNotifier` to allow runtime control:
 
 ```java
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 public class NotifierConfig {
 
 	@Bean
-	public FilteringNotifier filteringNotifier(InstanceRepository repository,
-											   ObjectProvider<List<Notifier>> otherNotifiers) {
-		CompositeNotifier delegate = new CompositeNotifier(
-				otherNotifiers.getIfAvailable(Collections::emptyList));
-		return new FilteringNotifier(delegate, repository);
+	public FilteringNotifier filteringNotifier(InstanceRepository repository, ObjectProvider<Notifier> notifiers) {
+		// Resolved lazily at notification time. Resolving eagerly makes the bean depend on the
+		// RemindingNotifier below, which depends on this bean again (circular reference).
+		Iterable<Notifier> delegates = () -> notifiers.orderedStream()
+			.filter((n) -> !(n instanceof RemindingNotifier) && !(n instanceof FilteringNotifier))
+			.iterator();
+		return new FilteringNotifier(new CompositeNotifier(delegates), repository);
 	}
 
-	@Primary
 	@Bean(initMethod = "start", destroyMethod = "stop")
-	public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier,
-											   InstanceRepository repository) {
-		RemindingNotifier notifier = new RemindingNotifier(
-				filteringNotifier, repository);
+	@Primary
+	public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier, InstanceRepository repository) {
+		RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, repository);
 		notifier.setReminderPeriod(Duration.ofMinutes(10));
 		notifier.setCheckReminderInterval(Duration.ofSeconds(10));
 		return notifier;
@@ -413,6 +413,13 @@ public class NotifierConfig {
 	}
 }
 ```
+
+The `CustomNotifier` is picked up as a delegate of the `FilteringNotifier`. The delegates are resolved lazily because
+resolving them eagerly would make the `FilteringNotifier` depend on the `@Primary` `RemindingNotifier`, which depends on
+the `FilteringNotifier` again (circular reference). The `FilteringNotifier` must be a single bean (take it as a bean
+method parameter, do not call `filteringNotifier()` directly), so that filters added via `POST /notifications/filters`
+apply to the notification chain. If you only need filtering, see the filtering-only example in
+[Event Filtering](../../10-reference/10-event-types.md#event-filtering).
 
 ## Testing Custom Notifiers
 

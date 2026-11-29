@@ -582,24 +582,21 @@ Suppress notifications for specific applications or instances using `FilteringNo
 @Configuration(proxyBeanMethods = false)
 public class NotifierConfig {
 
-	@Primary
 	@Bean
-	public FilteringNotifier filteringNotifier(ObjectProvider<List<Notifier>> otherNotifiers,
-			InstanceRepository repository) {
+	@Primary
+	public FilteringNotifier filteringNotifier(InstanceRepository repository,
+			ObjectProvider<List<Notifier>> otherNotifiers) {
 		CompositeNotifier delegate = new CompositeNotifier(otherNotifiers.getIfAvailable(Collections::emptyList));
-		FilteringNotifier notifier = new FilteringNotifier(delegate, repository);
-		notifier.addFilter(new ApplicationNameNotificationFilter("my-app", Instant.now().plus(Duration.ofHours(1))));
-		return notifier;
+		return new FilteringNotifier(delegate, repository);
 	}
+
 }
 ```
 
-Mark the outermost notifier as `@Primary`. Otherwise Spring Boot Admin creates a `CompositeNotifier` that calls both the
+Mark the `FilteringNotifier` as `@Primary`. Otherwise Spring Boot Admin creates a `CompositeNotifier` that calls both the
 wrapped notifiers and the wrapper, so filtering is bypassed. Take the other notifiers as an
-`ObjectProvider<List<Notifier>>` bean method parameter, not as a constructor field or a plain `Notifier delegate`
-parameter: the provider works with zero or more other notifiers, a plain `Notifier` is ambiguous when several exist and
-unsatisfied when none does, and the `FilteringNotifier` is itself a `Notifier`, so injecting it through the constructor
-can create a dependency cycle.
+`ObjectProvider<List<Notifier>>` bean method parameter: it works with zero or more other notifiers. Filters can be added
+at runtime via `POST /notifications/filters`, or in code with `addFilter(...)`.
 
 Available filters in `de.codecentric.boot.admin.server.notify.filter`:
 
@@ -615,20 +612,37 @@ Use `RemindingNotifier` to send periodic reminders:
 
 ```java
 
-@Primary
-@Bean(initMethod = "start", destroyMethod = "stop")
-public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier, InstanceRepository repository) {
-	RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, repository);
-	notifier.setReminderPeriod(Duration.ofMinutes(10));
-	notifier.setCheckReminderInterval(Duration.ofSeconds(60));
-	return notifier;
+@Configuration(proxyBeanMethods = false)
+public class NotifierConfig {
+
+	@Bean
+	public FilteringNotifier filteringNotifier(InstanceRepository repository, ObjectProvider<Notifier> notifiers) {
+		// Resolved lazily at notification time. Resolving eagerly makes the bean depend on the
+		// RemindingNotifier below, which depends on this bean again (circular reference).
+		Iterable<Notifier> delegates = () -> notifiers.orderedStream()
+			.filter((n) -> !(n instanceof RemindingNotifier) && !(n instanceof FilteringNotifier))
+			.iterator();
+		return new FilteringNotifier(new CompositeNotifier(delegates), repository);
+	}
+
+	@Bean(initMethod = "start", destroyMethod = "stop")
+	@Primary
+	public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier, InstanceRepository repository) {
+		RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, repository);
+		notifier.setReminderPeriod(Duration.ofMinutes(10));
+		notifier.setCheckReminderInterval(Duration.ofSeconds(10));
+		return notifier;
+	}
+
 }
 ```
 
-This extends the `NotifierConfig` above: reminding is the outermost notifier (`@Primary`) and wraps the
-`FilteringNotifier`. Remove `@Primary` from `filteringNotifier()` when you add it. Take the `FilteringNotifier` as a
-bean method parameter instead of calling `filteringNotifier()` directly: with `proxyBeanMethods = false` a direct call
-creates a second instance, so the `/notifications/filters` endpoint would act on a different notifier.
+This replaces the filtering-only `NotifierConfig` above: reminding is the outermost notifier (`@Primary`) and wraps the
+`FilteringNotifier`. Using `ObjectProvider<List<Notifier>>` as a bean method parameter is not enough here: it creates a
+cycle (filtering → reminding → filtering). Resolve the delegates lazily instead, as shown, and exclude the
+`RemindingNotifier` and `FilteringNotifier` themselves. Take the `FilteringNotifier` as a bean method parameter instead
+of calling `filteringNotifier()` directly: with `proxyBeanMethods = false` a direct call creates a second instance, so
+the `/notifications/filters` endpoint would act on a different notifier than the one in the notification chain.
 
 Sends reminders for instances still in a reminder status after the configured period. By default only `DOWN` and
 `OFFLINE` instances are reminded; change this with `setReminderStatuses(...)`.

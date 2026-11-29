@@ -406,15 +406,16 @@ Or create a custom filtered notifier:
 ```java
 @Bean
 @Primary
-public FilteringNotifier filteringNotifier(ObjectProvider<List<Notifier>> otherNotifiers,
-        InstanceRepository repository) {
+public FilteringNotifier filteringNotifier(InstanceRepository repository,
+        ObjectProvider<List<Notifier>> otherNotifiers) {
     CompositeNotifier delegate = new CompositeNotifier(otherNotifiers.getIfAvailable(Collections::emptyList));
     return new FilteringNotifier(delegate, repository);
 }
 ```
 
-Mark the outermost notifier `@Primary` and do not inject a plain `Notifier delegate`. See
-[Event Filtering](/docs/reference/event-types#event-filtering) for details.
+Mark the `FilteringNotifier` `@Primary` and do not inject a plain `Notifier delegate`. See
+[Event Filtering](/docs/reference/event-types#event-filtering) for details. To combine filtering with reminding, see
+[Event Reminders](/docs/reference/event-types#event-reminders).
 
 ---
 
