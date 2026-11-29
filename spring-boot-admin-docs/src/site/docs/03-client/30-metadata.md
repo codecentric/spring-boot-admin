@@ -359,6 +359,21 @@ The Admin UI can use the `group` metadata for visual grouping.
 
 ### 4. Custom URLs and Paths
 
+The URLs sent to the Admin Server are controlled by the client's instance properties, not by metadata:
+
+```yaml title="application.yml"
+spring:
+  boot:
+    admin:
+      client:
+        instance:
+          service-base-url: https://my-app.example.com
+          service-path: /api
+          management-base-url: http://internal-app:9090
+```
+
+The only URL-related metadata key evaluated by the server is `service-url`, which overrides the service URL:
+
 ```yaml title="application.yml"
 spring:
   boot:
@@ -366,10 +381,13 @@ spring:
       client:
         instance:
           metadata:
-            management.context-path: /actuator
             service-url: https://my-app.example.com
-            service-path: /api
 ```
+
+:::note
+`management.context-path` is only read by the discovery-based `ServiceInstanceConverter` (see Service Discovery), not for
+instances registered via the SBA Client.
+:::
 
 ### 5. Visibility Control
 

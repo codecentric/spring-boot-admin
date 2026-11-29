@@ -204,7 +204,7 @@ spring:
           user-name: ${spring.security.user.name}  # Note: dashes not dots!
           user-password: ${spring.security.user.password}
           environment: production
-          management-context-path: ${management.server.base-path:/actuator}
+          management-context-path: ${management.endpoints.web.base-path:/actuator}
 
 management:
   endpoints:
@@ -214,10 +214,11 @@ management:
 ```
 
 :::warning
-Consul does not allow dots (`.`) in metadata keys. Use dashes (`-`) or underscores (`_`) instead:
+Consul does not allow dots (`.`) in metadata keys. Use dashes (`-`) instead:
 
-- ✅ `user-name` or `user_name`
+- ✅ `user-name` or `username`
 - ❌ `user.name`
+- ❌ `user_name` (not recognised)
   :::
 
 ## Zookeeper Integration
@@ -280,10 +281,25 @@ spring:
         ignored-services: consul,eureka,zookeeper  # Don't monitor discovery services
 ```
 
+Instances can also be filtered by metadata:
+
+```yaml title="application.yml"
+spring:
+  boot:
+    admin:
+      discovery:
+        services: "*"  # Only monitor matching service IDs (default: *)
+        ignored-services: consul,eureka,zookeeper
+        instances-metadata:
+          monitorable: "true"  # Only monitor instances with this metadata
+        ignored-instances-metadata:
+          internal: "true"  # Ignore instances with this metadata
+```
+
 ### Custom InstanceFilter
 
 ```java
-import de.codecentric.boot.admin.server.domain.values.Registration;
+import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.services.InstanceFilter;
 import org.springframework.stereotype.Component;
 
@@ -291,35 +307,17 @@ import org.springframework.stereotype.Component;
 public class CustomInstanceFilter implements InstanceFilter {
 
     @Override
-    public boolean test(Registration registration) {
-        String name = registration.getName();
+    public boolean filter(Instance instance) {
+        String name = instance.getRegistration().getName();
 
-        // Ignore internal services
         if (name.startsWith("internal-")) {
             return false;
         }
 
-        // Only monitor services with specific metadata
-        String monitorable = registration.getMetadata().get("monitorable");
-        if (!"true".equals(monitorable)) {
-            return false;
-        }
-
-        return true;
+        String monitorable = instance.getRegistration().getMetadata().get("monitorable");
+        return "true".equals(monitorable);
     }
 }
-```
-
-## Instance Preference Strategy
-
-When multiple instances of the same service exist, configure which instance URL to use:
-
-```yaml title="application.yml"
-spring:
-  boot:
-    admin:
-      discovery:
-        instance-prefer-ip: true  # Use IP instead of hostname
 ```
 
 ## Management Context Path
@@ -362,7 +360,8 @@ eureka:
     metadata-map:
       management.context-path: /actuator  # Management endpoint path
       service-url: https://my-app.example.com  # Public service URL
-      management-url: http://internal-app:8080/actuator  # Internal mgmt URL
+      management.port: 8081  # Internal management port
+      management.address: internal-app  # Internal management host
 ```
 
 ## Securing Discovered Services
@@ -453,7 +452,7 @@ eureka:
   instance:
     metadata-map:
       management.port: ${management.server.port}
-      management.context-path: ${management.server.base-path}
+      management.context-path: ${management.endpoints.web.base-path:/actuator}
 ```
 
 ### Health Check Failures

@@ -60,7 +60,7 @@ spring:
 
 ### Registration Process
 
-1. **Application Startup**: The `RegistrationApplicationListener` triggers registration when `WebServerInitializedEvent`
+1. **Application Startup**: The `RegistrationApplicationListener` triggers registration when `ApplicationReadyEvent`
    is fired
 2. **Create Application**: `ApplicationFactory` creates the registration payload
 3. **HTTP POST**: Client sends POST request to `/instances` endpoint
@@ -178,11 +178,12 @@ spring:
     admin:
       client:
         instance:
-          service-host-type: IP  # or CANONICAL
+          service-host-type: IP  # or HOST_NAME, CANONICAL_HOST_NAME (default)
 ```
 
 - **`IP`**: Use the IP address
-- **`CANONICAL`**: Use the canonical hostname
+- **`HOST_NAME`**: Use the host name
+- **`CANONICAL_HOST_NAME`** (default): Use the canonical (fully qualified) host name
 
 ### Custom ApplicationFactory
 
@@ -339,23 +340,26 @@ Application app = Application.create("my-application")
     .build();
 ```
 
-## Registration Lifecycle Events
+## Registration Lifecycle
 
-Spring Boot Admin Client fires application events during registration:
+The Spring Boot Admin Client does not publish its own registration events. The `RegistrationApplicationListener`
+registers the application on `ApplicationReadyEvent` and deregisters it on `ContextClosedEvent`.
+
+On the Admin Server, registrations are published as `InstanceEvent`s (e.g. `InstanceRegisteredEvent`,
+`InstanceDeregisteredEvent`):
 
 ```java
 @Component
-public class RegistrationEventListener {
+public class InstanceEventListener {
 
     @EventListener
     public void onRegistration(InstanceRegisteredEvent event) {
-        String instanceId = event.getRegistration().getInstanceId();
-        log.info("Registered with instance ID: {}", instanceId);
+        log.info("Registered instance: {}", event.getInstance());
     }
 
     @EventListener
     public void onDeregistration(InstanceDeregisteredEvent event) {
-        log.info("Deregistered instance");
+        log.info("Deregistered instance: {}", event.getInstance());
     }
 }
 ```
