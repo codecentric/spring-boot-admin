@@ -568,32 +568,55 @@ identity provider. Spring Boot Admin's own login form is not shown, because it i
 
 ## Role-Based Access Control
 
-Restrict access by roles:
+Restrict access by roles. The example uses `java.util.List` and `org.springframework.http.HttpMethod` in addition to the
+imports of the complete configuration above. Rules are evaluated in order, so the most specific rules come first:
+`USER` is read-only, while `ADMIN` may also send state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) through the
+actuator proxy (`/instances/*/actuator/**` and `/applications/*/actuator/**`).
 
 ```java
 @Bean
 public SecurityFilterChain filterChain(HttpSecurity http,
                                        AdminServerProperties adminServer) throws Exception {
-    http.authorizeHttpRequests(auth -> auth
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                .matcher(adminServer.path("/assets/**")))
-            .permitAll()
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                .matcher(adminServer.path("/login")))
-            .permitAll()
-            // Async dispatches are already authorized (spring-security#11027)
-            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-            // Only ADMIN can delete instances
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                .matcher(DELETE, adminServer.path("/instances/*")))
-            .hasRole("ADMIN")
-            // Only ADMIN can access logfile endpoint
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                .matcher(adminServer.path("/instances/*/actuator/logfile")))
-            .hasRole("ADMIN")
-            // USER and ADMIN can view everything else
-            .anyRequest().hasAnyRole("USER", "ADMIN")
-        )
+    http.authorizeHttpRequests(auth -> {
+            auth.requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher(adminServer.path("/assets/**")))
+                .permitAll()
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher(adminServer.path("/login")))
+                .permitAll()
+                // Async dispatches are already authorized (spring-security#11027)
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                // Registering clients (role CLIENT) register and deregister themselves
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher(POST, adminServer.path("/instances")))
+                .hasAnyRole("CLIENT", "ADMIN")
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher(DELETE, adminServer.path("/instances/*")))
+                .hasAnyRole("CLIENT", "ADMIN")
+                // Only ADMIN can access the logfile endpoint (per instance and per application)
+                .requestMatchers(
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/instances/*/actuator/logfile")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(adminServer.path("/applications/*/actuator/logfile")))
+                .hasRole("ADMIN")
+                // Only ADMIN can unregister all instances of an application
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher(DELETE, adminServer.path("/applications/*")))
+                .hasRole("ADMIN");
+            // Only ADMIN can send state-changing requests through the actuator proxy
+            for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PUT,
+                    HttpMethod.PATCH, HttpMethod.DELETE)) {
+                auth.requestMatchers(
+                        PathPatternRequestMatcher.withDefaults()
+                            .matcher(method, adminServer.path("/instances/*/actuator/**")),
+                        PathPatternRequestMatcher.withDefaults()
+                            .matcher(method, adminServer.path("/applications/*/actuator/**")))
+                    .hasRole("ADMIN");
+            }
+            // USER and ADMIN can view everything else (read-only)
+            auth.anyRequest().hasAnyRole("USER", "ADMIN");
+        })
         .formLogin(formLogin -> formLogin.loginPage(adminServer.path("/login")))
         .httpBasic(Customizer.withDefaults());
 
@@ -633,9 +656,18 @@ public InMemoryUserDetailsManager userDetailsService(PasswordEncoder encoder) {
         .roles("USER")
         .build();
 
-    return new InMemoryUserDetailsManager(admin, viewer);
+    UserDetails client = User.builder()
+        .username("client")
+        .password(encoder.encode(System.getenv("SBA_CLIENT_PASSWORD")))
+        .roles("CLIENT")
+        .build();
+
+    return new InMemoryUserDetailsManager(admin, viewer, client);
 }
 ```
+
+The `CLIENT` user is meant for Spring Boot Admin Clients registering with the server (`POST /instances`,
+`DELETE /instances/*`). It cannot use the UI or the actuator proxy.
 
 ---
 

@@ -212,7 +212,9 @@ requests, logout and `POST /instances` fail with `403`. Use the
 
 ### Scenario 2: Production with Role-Based Access
 
-**Goal**: Different roles for read-only vs admin users.
+**Goal**: Different roles for read-only (`USER`) and admin (`ADMIN`) users. `USER` can view everything but cannot send
+state-changing requests through the actuator proxy, delete applications or read logfiles. The `CLIENT` user is for
+registering Spring Boot Admin Clients.
 
 ```java
 @Configuration
@@ -223,8 +225,14 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/assets/**", "/login").permitAll()
                 .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-                .requestMatchers(HttpMethod.DELETE, "/instances/*").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/instances").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/instances").hasAnyRole("CLIENT", "ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/instances/*").hasAnyRole("CLIENT", "ADMIN")
+                .requestMatchers("/instances/*/actuator/logfile", "/applications/*/actuator/logfile").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/applications/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
                 .anyRequest().hasAnyRole("ADMIN", "USER")
             )
             .formLogin(formLogin -> formLogin.loginPage("/login"))
@@ -258,7 +266,13 @@ public class SecurityConfig {
             .roles("USER")
             .build();
 
-        return new InMemoryUserDetailsManager(admin, user);
+        UserDetails client = User.builder()
+            .username("client")
+            .password(encoder.encode(System.getenv("SBA_CLIENT_PASSWORD")))
+            .roles("CLIENT")
+            .build();
+
+        return new InMemoryUserDetailsManager(admin, user, client);
     }
 
     @Bean
