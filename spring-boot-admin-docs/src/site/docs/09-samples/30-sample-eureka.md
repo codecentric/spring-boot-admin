@@ -28,7 +28,7 @@ Client.
 ## Prerequisites
 
 - Java 17 or higher
-- Maven 3.6+
+- Maven 3.9+
 - Docker and Docker Compose (for full stack)
 - Eureka Server running (or use Docker Compose)
 
@@ -656,9 +656,9 @@ spring:
   boot:
     admin:
       monitor:
-        period: 20000  # Increase polling interval (ms)
-        connect-timeout: 5000
-        read-timeout: 10000
+        status-interval: 20s  # Increase status polling interval
+        info-interval: 5m
+        default-timeout: 10s
 
 eureka:
   client:

@@ -20,7 +20,7 @@ self-monitoring.
 - Traditional servlet-based deployment (Spring MVC)
 - Spring Security integration with form login
 - Self-monitoring using Admin Client
-- Mail notifications configured
+- Notification filtering and reminders (`FilteringNotifier`, `RemindingNotifier`)
 - Custom UI extensions included
 - Custom notifier implementation
 - HTTP exchange tracking
@@ -32,8 +32,8 @@ self-monitoring.
 ## Prerequisites
 
 - Java 17 or higher
-- Maven 3.6+
-- Optional: Mail server for notifications
+- Maven 3.9+
+- Optional: Mail server (`spring.mail.host` must be configured to use the `MailNotifier`)
 
 ## Running the Sample
 
@@ -41,16 +41,20 @@ self-monitoring.
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-servlet
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure
 ```
 
 Access the application at: `http://localhost:8080`
+
+The sample has no default profile; use `insecure` (no login) or `secure` (see below).
 
 ### With Security Enabled
 
 ```bash
 mvn spring-boot:run -Dspring-boot.run.profiles=secure
 ```
+
+Credentials are defined in `application-secure.yml`.
 
 **Login Credentials**:
 
@@ -123,7 +127,7 @@ Key dependencies from `pom.xml`:
 @EnableCaching
 public class SpringBootAdminServletApplication {
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication app = new SpringApplication(
             SpringBootAdminServletApplication.class
         );
@@ -207,7 +211,7 @@ logging:
 
 ### Static Instance Configuration
 
-The sample includes multiple static instances with creative names:
+The sample registers itself as a static instance named `SBA`:
 
 ```yaml
 spring:
@@ -216,17 +220,12 @@ spring:
       client:
         simple:
           instances:
-            "Captain Debugbeard":
+            SBA:
               - uri: http://localhost:8080
                 metadata:
                   management.context-path: /actuator
-                  group: Pirates of the Caribbean Bean
-
-            "Stack Overflow Sorcerer":
-              - uri: http://localhost:8080
-                metadata:
-                  management.context-path: /actuator
-                  group: Wizarding World
+                  service-url: http://localhost:8080
+                  service-path: /
 ```
 
 ## Security Configuration
@@ -446,7 +445,7 @@ public EmbeddedDatabase dataSource() {
 
 1. Start the application
 2. Navigate to `http://localhost:8080`
-3. Login (if secure profile is active)
+3. Login (if `secure` profile is active)
 4. View the registered instances
 
 ### Test Self-Monitoring

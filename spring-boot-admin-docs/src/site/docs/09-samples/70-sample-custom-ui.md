@@ -27,7 +27,7 @@ add custom views, menu items, and instance-specific endpoints to the Admin UI.
 
 ## Prerequisites
 
-- Java 17+, Maven 3.6+
+- Java 17+, Maven 3.9+
 - Node.js and npm (for building UI)
 
 ## Project Structure
@@ -200,21 +200,17 @@ const { applications } = SBA.useApplicationStore();
 
 ### Instance API
 
+Instances are obtained from the application store:
+
 ```javascript
-const instance = await SBA.getInstanceById(instanceId);
+const { applications } = SBA.useApplicationStore();
+const instance = applications.value
+  .flatMap((application) => application.instances)
+  .find((i) => i.id === instanceId);
+
 const health = await instance.fetchHealth();
 const metrics = await instance.fetchMetrics();
 const info = await instance.fetchInfo();
-```
-
-### Event Bus
-
-```javascript
-SBA.eventBus.on('event-name', (data) => {
-  // Handle event
-});
-
-SBA.eventBus.emit('custom-event', { foo: 'bar' });
 ```
 
 ## File Structure

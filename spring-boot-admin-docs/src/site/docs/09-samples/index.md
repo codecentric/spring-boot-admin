@@ -57,7 +57,7 @@ repository.
 ### Prerequisites
 
 - Java 17 or higher
-- Maven 3.6 or higher
+- Maven 3.9 or higher
 - Docker (optional, for some samples)
 
 ### Build All Samples
@@ -72,7 +72,7 @@ mvn clean install -DskipTests
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-servlet
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure
 ```
 
 Access the Admin UI at: `http://localhost:8080`
@@ -82,14 +82,14 @@ Access the Admin UI at: `http://localhost:8080`
 Most secured samples use:
 
 - **Username**: `user`
-- **Password**: Check console output or `application.yml`
+- **Password**: See the sample's `application.yml` (for the servlet sample: `application-secure.yml`, `password`)
 
 ## Sample Features Comparison
 
 | Feature           | Servlet | Reactive | Eureka  | Consul  | Zookeeper | Hazelcast | Custom UI | WAR     | MCP     |
 |-------------------|---------|----------|---------|---------|-----------|-----------|-----------|---------|---------|
 | Web Stack         | Servlet | WebFlux  | Servlet | Servlet | Servlet   | Servlet   | Servlet   | Servlet | WebFlux |
-| Security          | ✅       | ✅        | ✅       | ✅       | -         | ✅         | -         | -       | -       |
+| Security          | ✅       | ✅        | ✅       | ✅       | ✅         | ✅         | -         | -       | -       |
 | Service Discovery | Static  | Static   | Eureka  | Consul  | Zookeeper | Static    | Static    | Static  | Static  |
 | Clustering        | -       | -        | -       | -       | -         | ✅         | -         | -       | -       |
 | Custom UI         | -       | -        | -       | -       | -         | -         | ✅         | -       | -       |
@@ -148,14 +148,14 @@ All samples generate build information:
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-servlet
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure
 ```
 
 Features:
 
-- Security enabled
+- Security (`secure` profile) or no login (`insecure` profile)
 - Self-monitoring
-- Mail notifications
+- Notification filtering and reminders
 - Custom UI extensions
 
 ### 2. Eureka Sample (Recommended for Microservices)

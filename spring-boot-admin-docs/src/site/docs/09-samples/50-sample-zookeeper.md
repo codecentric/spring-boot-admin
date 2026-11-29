@@ -24,7 +24,7 @@ as a service registry to automatically discover and monitor Spring Boot applicat
 
 ## Prerequisites
 
-- Java 17+, Maven 3.6+
+- Java 17+, Maven 3.9+
 - Apache Zookeeper installed
 
 ## Running

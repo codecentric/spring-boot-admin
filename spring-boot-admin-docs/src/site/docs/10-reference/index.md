@@ -78,8 +78,8 @@ Health status values in order of precedence:
 2. `OUT_OF_SERVICE` - Temporarily unavailable
 3. `OFFLINE` - Instance not responding
 4. `UNKNOWN` - Status cannot be determined
-5. `UP` - Application healthy
-6. `RESTRICTED` - Custom status (application-defined)
+5. `RESTRICTED` - Custom status (application-defined)
+6. `UP` - Application healthy
 
 ## API Versioning
 

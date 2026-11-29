@@ -28,7 +28,7 @@ discover and monitor Spring Boot applications.
 ## Prerequisites
 
 - Java 17 or higher
-- Maven 3.6+
+- Maven 3.9+
 - Consul installed and running
 
 ## Installing Consul
@@ -136,7 +136,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=insecure
 @EnableAdminServer      // Enable Admin Server
 public class SpringBootAdminConsulApplication {
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminConsulApplication.class, args);
     }
 }

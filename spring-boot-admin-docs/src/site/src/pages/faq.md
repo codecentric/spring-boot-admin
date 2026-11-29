@@ -206,7 +206,7 @@ Also ensure your Admin Server has `@EnableDiscoveryClient`:
 @EnableAdminServer
 @EnableDiscoveryClient
 public class AdminServerApplication {
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(AdminServerApplication.class, args);
     }
 }
@@ -503,7 +503,7 @@ viewRegistry.addView({
   name: 'custom-view',
   path: '/custom',
   component: CustomComponent,
-  isEnabled: ({instance}) => instance.hasTag('custom-enabled')
+  isEnabled: ({instance}) => instance.registration.metadata?.['custom-enabled'] === 'true'
 });
 ```
 

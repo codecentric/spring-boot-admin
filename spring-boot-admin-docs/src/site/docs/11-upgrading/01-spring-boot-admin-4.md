@@ -120,10 +120,10 @@ No changes required - the server continues using `WebClient` for instance commun
 ```java
 // Server-side customization (unchanged)
 @Bean
-public InstanceWebClient instanceWebClient(WebClient.Builder builder) {
-    return InstanceWebClient.builder(builder)
-        .connectTimeout(Duration.ofSeconds(5))
-        .build();
+public InstanceWebClientCustomizer instanceWebClientCustomizer() {
+    return (builder) -> builder.webClient(WebClient.builder()
+        .clientConnector(new ReactorClientHttpConnector(HttpClient.create()
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000))));
 }
 ```
 
@@ -134,12 +134,12 @@ public InstanceWebClient instanceWebClient(WebClient.Builder builder) {
 
 ---
 
-### 3. Property Rename: `prefer-ip` Removed
+### 3. Property Rename: `prefer-ip` Deprecated
 
 **What Changed:**
 
-The property `spring.boot.admin.client.instance.prefer-ip` has been removed in favor of the more flexible
-`spring.boot.admin.client.instance.service-host-type`.
+The property `spring.boot.admin.client.instance.prefer-ip` is deprecated in favor of the more flexible
+`spring.boot.admin.client.instance.service-host-type`. It is still read, but will be removed in a future release.
 
 **Migration:**
 
@@ -174,7 +174,7 @@ spring:
 **Action Required:**
 
 - Search your configuration files for `prefer-ip`
-- Replace with `service-host-type: IP` (if `prefer-ip: true`) or `service-host-type: CANONICAL_HOST_NAME` (if `prefer-ip: false`)
+- Replace (the deprecated property still works) with `service-host-type: IP` (if `prefer-ip: true`) or `service-host-type: CANONICAL_HOST_NAME` (if `prefer-ip: false`)
 
 ### 4. Jolokia Compatibility
 
@@ -227,7 +227,7 @@ Update your `pom.xml`:
 
 ### Step 2: Update Configuration
 
-1. **Replace `prefer-ip` property:**
+1. **Replace deprecated `prefer-ip` property:**
 
 ```bash
 # Find and replace in all configuration files
@@ -304,7 +304,7 @@ If you encounter issues during the upgrade:
 - ✅ Update to Spring Boot 4.0+
 - ✅ Replace `org.springframework.lang.Nullable` with `org.jspecify.annotations.Nullable`
 - ✅ Migrate client from `WebClient` to `RestClient`
-- ✅ Change `prefer-ip` to `service-host-type`
+- ✅ Replace deprecated `prefer-ip` with `service-host-type`
 
 Most applications can upgrade with minimal code changes, primarily focused on configuration updates and dependency
 management.

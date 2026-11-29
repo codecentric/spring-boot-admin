@@ -58,12 +58,12 @@ Register a new instance with the Admin Server.
   "serviceUrl": "http://localhost:8081",
   "metadata": {
     "startup": "2026-02-07T10:00:00Z",
-    "tags": {
-      "environment": "production"
-    }
+    "tags.environment": "production"
   }
 }
 ```
+
+Metadata is a flat map of strings. Keys prefixed with `tags.` are exposed as instance tags (here: `environment`).
 
 **Response**: `201 Created`
 
@@ -267,22 +267,23 @@ eventSource.onmessage = (event) => {
 
 ---
 
-### Instance Event Stream (Single Instance)
+### Instance Stream (Single Instance)
 
-Subscribe to events for a specific instance.
+Subscribe to updates of a specific instance.
 
-**Endpoint**: `GET /instances/{id}/events`
+**Endpoint**: `GET /instances/{id}` with `Accept: text/event-stream`
 
 **Parameters**:
 
 - `id` (path): Instance ID
 
-**Response**: Same as `/instances/events`, but filtered to single instance.
+**Response**: Server-Sent Events stream. Each event contains the current `Instance` object, emitted whenever an event
+for this instance occurs.
 
 **Example**:
 
 ```bash
-curl -N http://localhost:8080/instances/abc123def456/events
+curl -N -H "Accept: text/event-stream" http://localhost:8080/instances/abc123def456
 ```
 
 ---
@@ -362,9 +363,9 @@ curl http://localhost:8080/applications/my-service
 
 ### Application Event Stream
 
-Subscribe to application-level events.
+Subscribe to application-level updates.
 
-**Endpoint**: `GET /applications/events`
+**Endpoint**: `GET /applications` with `Accept: text/event-stream`
 
 **Response**: `200 OK` (streaming)
 
@@ -373,7 +374,7 @@ Subscribe to application-level events.
 **Example**:
 
 ```bash
-curl -N http://localhost:8080/applications/events
+curl -N -H "Accept: text/event-stream" http://localhost:8080/applications
 ```
 
 ---
@@ -461,7 +462,7 @@ curl http://localhost:8080/instances/abc123/actuator/loggers
 | `/actuator/env`            | Environment properties |
 | `/actuator/loggers`        | Logger configuration   |
 | `/actuator/loggers/{name}` | Specific logger        |
-| `/actuator/httptrace`      | HTTP trace             |
+| `/actuator/httpexchanges`  | HTTP exchanges         |
 | `/actuator/threaddump`     | Thread dump            |
 | `/actuator/heapdump`       | Heap dump (binary)     |
 | `/actuator/jolokia`        | JMX via Jolokia        |
@@ -492,7 +493,7 @@ curl -X POST http://localhost:8080/instances/abc123/actuator/loggers/com.example
 
 ### Restart Instance
 
-Restart a Spring Boot application (requires `spring-boot-starter-actuator` with restart endpoint).
+Restart a Spring Boot application (requires `spring-cloud-context` on the client and `management.endpoint.restart.enabled=true`).
 
 **Endpoint**: `POST /instances/{id}/actuator/restart`
 
@@ -577,20 +578,8 @@ Server error.
 
 ## CORS Support
 
-Cross-Origin Resource Sharing (CORS) configuration:
-
-```yaml
-spring:
-  boot:
-    admin:
-      cors:
-        allowed-origins: "http://localhost:3000"
-        allowed-methods: "GET,POST,DELETE"
-        allowed-headers: "*"
-        exposed-headers: "Location"
-        allow-credentials: true
-        max-age: 3600
-```
+Spring Boot Admin has no dedicated CORS properties. Configure CORS with a standard Spring `CorsConfigurationSource`
+or `WebMvcConfigurer` bean (see the [FAQ](/faq)).
 
 ## Rate Limiting
 
@@ -617,9 +606,8 @@ Not supported. Use Server-Sent Events (SSE) for real-time updates.
 RestTemplate restTemplate = new RestTemplate();
 
 // Register instance
-Registration registration = Registration.create("my-service")
+Registration registration = Registration.create("my-service", "http://localhost:8081/actuator/health")
 		.managementUrl("http://localhost:8081/actuator")
-		.healthUrl("http://localhost:8081/actuator/health")
 		.serviceUrl("http://localhost:8081")
 		.build();
 

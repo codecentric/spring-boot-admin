@@ -27,7 +27,7 @@ web framework. This sample showcases how to run Admin Server in a fully reactive
 ## Prerequisites
 
 - Java 17 or higher
-- Maven 3.6+
+- Maven 3.9+
 
 ## Running the Sample
 
@@ -118,7 +118,7 @@ public class SpringBootAdminReactiveApplication {
         this.adminServer = adminServer;
     }
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminReactiveApplication.class, args);
     }
 
@@ -494,10 +494,11 @@ public Notifier customReactiveNotifier() {
 @Bean
 public InstanceWebClientCustomizer customTimeout() {
     return (builder) -> builder
-        .clientConnector(new ReactorClientHttpConnector(
-            HttpClient.create()
-                .responseTimeout(Duration.ofSeconds(10))
-        ));
+        .webClient(WebClient.builder()
+            .clientConnector(new ReactorClientHttpConnector(
+                HttpClient.create()
+                    .responseTimeout(Duration.ofSeconds(10))
+            )));
 }
 ```
 

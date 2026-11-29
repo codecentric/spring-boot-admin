@@ -547,7 +547,7 @@ data:{"instance":"abc123","version":2,"type":"STATUS_CHANGED",...}
 
 ## Event Filtering
 
-Filter events by type using `FilteringNotifier`:
+Suppress notifications for specific applications or instances using `FilteringNotifier` and a `NotificationFilter`:
 
 ```java
 
@@ -555,32 +555,18 @@ Filter events by type using `FilteringNotifier`:
 public FilteringNotifier filteringNotifier(Notifier delegate,
 										   InstanceRepository repository) {
 	FilteringNotifier notifier = new FilteringNotifier(delegate, repository);
-	notifier.setFilterExpression("!(type == 'INFO_CHANGED')");  // Exclude INFO_CHANGED
+	notifier.addFilter(new ApplicationNameNotificationFilter("my-app", Instant.now().plus(Duration.ofHours(1))));
 	return notifier;
 }
 ```
 
-**Filter Expression Language**: SpEL (Spring Expression Language)
+Available filters in `de.codecentric.boot.admin.server.notify.filter`:
 
-**Available Variables**:
+- `ApplicationNameNotificationFilter`: suppresses notifications for all instances of an application
+- `InstanceIdNotificationFilter`: suppresses notifications for a single instance
 
-- `type`: Event type string
-- `instance`: Instance ID
-- `version`: Event version
-- Event-specific fields (e.g., `statusInfo.status` for STATUS_CHANGED)
-
-**Examples**:
-
-```java
-// Only DOWN events
-"type == 'STATUS_CHANGED' && statusInfo.status == 'DOWN'"
-
-// Exclude INFO_CHANGED and ENDPOINTS_DETECTED
-		"!(type == 'INFO_CHANGED' || type == 'ENDPOINTS_DETECTED')"
-
-// Only production instances (via metadata)
-		"metadata['environment'] == 'production'"
-```
+Filters can expire (pass `null` as expiry for no expiration). Use `removeFilter(id)` to remove a filter and
+`getNotificationFilters()` to list them.
 
 ## Event Reminders
 
@@ -588,7 +574,7 @@ Use `RemindingNotifier` to send periodic reminders:
 
 ```java
 
-@Bean
+@Bean(initMethod = "start", destroyMethod = "stop")
 public RemindingNotifier remindingNotifier(Notifier delegate,
 										   InstanceRepository repository) {
 	RemindingNotifier notifier = new RemindingNotifier(delegate, repository);
