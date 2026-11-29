@@ -27,8 +27,8 @@ network, not just cloud metadata endpoints.
 
 :::warning
 SSRF protection is **disabled by default** to avoid breaking existing deployments where the Admin Server legitimately
-communicates with services on private IP ranges. Enable it explicitly and provide a custom `InetAddressFilter` bean
-for any intranet services that need to register.
+communicates with services on private IP ranges. Enable it explicitly and use `allowed-cidrs` or a custom
+`InetAddressFilter` bean named `ssrfInetAddressFilter` for any intranet services that need to register.
 :::
 
 ---
@@ -47,8 +47,8 @@ spring:
 
 When enabled, all URLs submitted during instance registration (`healthUrl`, `managementUrl`, `serviceUrl`) are
 validated before the instance is stored. In addition, the HTTP client used for all outbound requests to registered
-instances (health polling, actuator proxy) refuses connections to blocked addresses. See
-[Two Layers of Protection](#two-layers-of-protection).
+instances (health polling, actuator proxy) refuses connections to blocked addresses, provided Spring Boot Admin builds
+that client itself. See [Two Layers of Protection](#two-layers-of-protection).
 
 ---
 
@@ -134,7 +134,14 @@ spring:
 ### Option 2: Custom `InetAddressFilter` bean
 
 For more control, expose an `InetAddressFilter` bean named `ssrfInetAddressFilter`. It replaces the auto-configured filter
-entirely (including `allowed-cidrs`). A bean with a different name does not replace it.
+entirely (including `allowed-cidrs`). A bean with a different name does not replace it: with SSRF protection enabled
+there would then be two `InetAddressFilter` beans, and Spring Boot's `HttpClientAutoConfiguration`, which resolves a
+single `InetAddressFilter`, fails with a `NoUniqueBeanDefinitionException`.
+
+:::note
+The `InetAddressFilter` bean is also picked up by Spring Boot's auto-configured HTTP clients (`HttpClientSettings`), so it
+applies to other outbound HTTP calls of the Admin Server as well, not only to calls to registered instances.
+:::
 
 ```java
 import org.springframework.boot.http.client.InetAddressFilter;
@@ -192,11 +199,13 @@ For finer-grained control over address filtering, expose a custom `InetAddressFi
 
 ## Providing a Custom Validator
 
-Override the entire `SsrfUrlValidator` bean to implement fully custom logic:
+Override the entire `SsrfUrlValidator` bean to implement fully custom logic. The `ssrfInetAddressFilter` bean only
+exists if `spring.boot.admin.ssrf-protection.enabled=true`, so the example falls back to the default filter:
 
 ```java
 import de.codecentric.boot.admin.server.utils.SsrfUrlValidator;
 import de.codecentric.boot.admin.server.config.AdminServerProperties;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.http.client.InetAddressFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -206,8 +215,9 @@ public class CustomSsrfConfig {
 
     @Bean
     public SsrfUrlValidator ssrfUrlValidator(AdminServerProperties properties,
-                                             InetAddressFilter ssrfInetAddressFilter) {
-        return new SsrfUrlValidator(properties.getSsrfProtection(), ssrfInetAddressFilter);
+                                             ObjectProvider<InetAddressFilter> inetAddressFilter) {
+        return new SsrfUrlValidator(properties.getSsrfProtection(),
+            inetAddressFilter.getIfAvailable(InetAddressFilter::externalAddresses));
     }
 }
 ```
@@ -223,7 +233,11 @@ SSRF protection works on two layers:
    and the registration is rejected.
 
 2. **Connection time** — The HTTP client used to contact registered instances (health polling, actuator proxy
-   `/instances/{id}/actuator/**`) is configured with the same `InetAddressFilter`. Connections to blocked addresses fail
+   `/instances/{id}/actuator/**`) is configured with the same `InetAddressFilter`, as long as Spring Boot Admin builds
+   the Reactor connector itself. This layer is skipped if the application declares its own `ClientHttpConnector` bean
+   (e.g. to use a proxy), or if the auto-configured `ClientHttpConnectorBuilder` is not a
+   `ReactorClientHttpConnectorBuilder` (e.g. another HTTP client library is selected). In these cases only the
+   registration check applies, unless your own connector applies an address filter. Connections to blocked addresses fail
    with a `FilteredHostException`, which also covers hostnames that were unresolvable at registration or whose DNS
    records changed later. The proxy itself only validates the relative request path, which carries no host.
 

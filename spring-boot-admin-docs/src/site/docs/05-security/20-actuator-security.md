@@ -276,9 +276,10 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
             .authorizeHttpRequests(auth -> auth
-                // No actuator endpoints on main port
+                .requestMatchers(EndpointRequest.toAnyEndpoint()).authenticated()
                 .anyRequest().permitAll()
             )
+            .httpBasic(Customizer.withDefaults())
             .csrf(csrf -> csrf.disable());
 
         return http.build();
@@ -286,7 +287,10 @@ public class SecurityConfig {
 }
 ```
 
-On port 8081, actuator endpoints are secured with Spring Security's default security.
+Spring Boot's default security configuration backs off as soon as the application defines its own `SecurityFilterChain`
+bean. Actuator endpoints are therefore only protected if your chain requires authentication for them, as shown above
+(`EndpointRequest` is `org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest`). Verify that
+the endpoints on port 8081 really require credentials.
 
 ---
 
@@ -523,7 +527,11 @@ spring:
         - ".*key$"
         - ".*token$"
         - ".*credentials.*"
+        - ".*vcap_services$"
 ```
+
+Setting `metadata-keys-to-sanitize` replaces this list; it does not extend it. Always include all default patterns
+you still want, plus your own additions.
 
 Metadata `user.password` will appear as `******` in responses, but the server still uses it internally.
 
@@ -897,7 +905,14 @@ spring:
     admin:
       metadata-keys-to-sanitize:
         - ".*password$"
+        - ".*secret$"
+        - ".*key$"
+        - ".*token$"
+        - ".*credentials.*"
+        - ".*vcap_services$"
 ```
+
+Setting this property replaces the defaults, so a list containing only `.*password$` leaves other keys unsanitized.
 
 This is working correctly if API responses show `******` for `user.password`, even though the server uses the real value
 internally.

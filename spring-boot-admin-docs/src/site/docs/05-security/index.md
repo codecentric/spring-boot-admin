@@ -47,7 +47,7 @@ Secure the client application's actuator endpoints:
 Configure CSRF tokens for Admin UI while allowing client registration:
 
 - **Cookie-based CSRF**: JavaScript-friendly token repository
-- **Exempted Endpoints**: Allow `/instances` registration without CSRF
+- **Exempted Endpoints**: Allow `/instances` registration without CSRF (keep exemptions narrow and use `SameSite` cookies, as session-authenticated browsers remain exposed to them)
 - **Custom CSRF Filter**: Make token available to JavaScript
 
 **See**: [CSRF Protection](./30-csrf-protection.md)
@@ -59,7 +59,7 @@ Prevent Server-Side Request Forgery via the instance registration API:
 - **IP Range Blocking**: Reject private/internal addresses in registered URLs
 - **Scheme Allowlist**: Permit only `http` and `https`
 - **Allowlist Override**: Explicitly permit intranet services by IP address or CIDR range
-- **Connection-time Filtering**: Refuse outbound connections to blocked addresses in the HTTP client
+- **Connection-time Filtering**: Refuse outbound connections to blocked addresses in the HTTP client (only when Spring Boot Admin builds its own Reactor-based connector, see [SSRF Protection](./40-ssrf-protection.md))
 
 **See**: [SSRF Protection](./40-ssrf-protection.md)
 
@@ -216,7 +216,8 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/assets/**", "/login").permitAll()
-                .requestMatchers("/instances/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/instances/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/instances").hasRole("ADMIN")
                 .anyRequest().hasAnyRole("ADMIN", "USER")
             )
             .formLogin(formLogin -> formLogin.loginPage("/login"))
@@ -256,7 +257,7 @@ public class SecurityConfig {
 
 ### Scenario 3: Kubernetes with Service Accounts
 
-**Goal**: Use Kubernetes service accounts for authentication.
+**Goal**: Discover services in Kubernetes and secure the Admin Server.
 
 ```yaml
 # Admin Server
@@ -264,21 +265,17 @@ spring:
   boot:
     admin:
       discovery:
-        enabled: true
-
-# Spring Security with OAuth2
-spring:
+        enabled: true # default
   security:
-    oauth2:
-      client:
-        registration:
-          keycloak:
-            client-id: spring-boot-admin
-            client-secret: ${OAUTH2_CLIENT_SECRET}
-        provider:
-          keycloak:
-            issuer-uri: https://keycloak.company.com/realms/main
+    user:
+      name: admin
+      password: ${ADMIN_PASSWORD}
 ```
+
+Discovery requires a `DiscoveryClient` (e.g. Spring Cloud Kubernetes). Spring Boot Admin does not use Kubernetes service
+accounts or OAuth2 client credentials to authenticate against the monitored services. If the services' actuator endpoints
+are secured, pass credentials via instance metadata or the service's own configuration, see
+[Actuator Security](./20-actuator-security.md).
 
 ### Scenario 4: Different Credentials per Service
 

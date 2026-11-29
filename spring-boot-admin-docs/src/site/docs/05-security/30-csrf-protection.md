@@ -50,6 +50,7 @@ package com.example.admin;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -88,7 +89,7 @@ public class SecurityConfig {
             )
             .httpBasic(Customizer.withDefaults());
 
-        // Custom CSRF filter to expose token to JavaScript
+        // Custom CSRF filter to expose token to JavaScript (see "Custom CSRF Filter" below)
         http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class);
 
         // CSRF configuration
@@ -299,7 +300,14 @@ This works because `/instances` is in `ignoringRequestMatchers`.
 
 - Client applications don't have CSRF tokens
 - They register/deregister via simple HTTP POST/DELETE
-- Not vulnerable to CSRF (no browser session involved)
+- Registering clients do not use a browser session, so they cannot send a CSRF token
+
+:::warning
+This chain also enables form login with a `JSESSIONID` session. A browser that is logged in to the Admin Server can
+be driven cross-site against `POST /instances` and `DELETE /instances/*`, because these requests are not checked for a CSRF
+token. Keep the exemptions as narrow as possible (exact method and path), and set `SameSite=Lax` or `Strict` on the
+session cookie (e.g. `server.servlet.session.cookie.same-site=lax`). Prefer separate credentials (HTTP Basic) for registering clients.
+:::
 
 ### Actuator Endpoints
 
@@ -314,7 +322,13 @@ This works because `/instances` is in `ignoringRequestMatchers`.
 
 - Admin Server's own health checks
 - Load balancers, monitoring tools access these
-- No CSRF risk (stateless, no session)
+
+:::warning
+The exemption applies to all methods, including state-changing actuator endpoints (e.g. `POST /actuator/loggers/*`,
+`POST /actuator/shutdown` if exposed). Because the same chain uses form login sessions, a logged-in browser can be driven
+cross-site against them. Use `SameSite` cookies, expose only the endpoints you need, or restrict the exemption to
+safe methods or specific paths.
+:::
 
 ---
 
@@ -347,7 +361,9 @@ This becomes `/admin/instances` automatically.
 **Without token**:
 
 ```bash
-curl -X POST http://localhost:8080/applications/my-app/restart \
+curl -X POST http://localhost:8080/instances/4711/actuator/loggers/ROOT \
+  -H "Content-Type: application/json" \
+  -d '{"configuredLevel": "DEBUG"}' \
   -H "Cookie: JSESSIONID=abc123"
 ```
 
@@ -356,17 +372,19 @@ curl -X POST http://localhost:8080/applications/my-app/restart \
 **With token**:
 
 ```bash
-curl -X POST http://localhost:8080/applications/my-app/restart \
+curl -X POST http://localhost:8080/instances/4711/actuator/loggers/ROOT \
+  -H "Content-Type: application/json" \
+  -d '{"configuredLevel": "DEBUG"}' \
   -H "Cookie: JSESSIONID=abc123; XSRF-TOKEN=def456" \
   -H "X-XSRF-TOKEN: def456"
 ```
 
-**Response**: `200 OK`
+**Response**: `204 No Content` (the instance id `4711` is a placeholder)
 
 ### Test Client Registration (Exempted)
 
 ```bash
-curl -X POST http://localhost:8080/instances \
+curl -u admin:password -X POST http://localhost:8080/instances \
   -H "Content-Type: application/json" \
   -d '{
     "name": "test-service",
@@ -374,7 +392,7 @@ curl -X POST http://localhost:8080/instances \
   }'
 ```
 
-**Response**: `201 Created` (no CSRF token needed)
+**Response**: `201 Created` (no CSRF token needed, but authentication is still required; without credentials the response is `401 Unauthorized`)
 
 ### Test Actuator (Exempted)
 
@@ -483,17 +501,12 @@ server:
 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
 ```
 
-### Issue: Token changes on every request
+### Issue: Token changes unexpectedly
 
-**Expected behavior**. Spring Security generates new tokens regularly for security.
-
-**If problematic**: Use `CookieCsrfTokenRepository` with custom settings:
-
-```java
-CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-repository.setCookieName("XSRF-TOKEN");
-repository.setHeaderName("X-XSRF-TOKEN");
-```
+**Cause**: `CookieCsrfTokenRepository` keeps the token in the cookie and only generates a new one when none is stored. The
+token is replaced, for example, when the cookie is cleared or expires, or when the repository is cleared on login/logout
+(session fixation protection and `CsrfAuthenticationStrategy`). Read the current value from the cookie on every request
+instead of caching it in JavaScript.
 
 ### Issue: CSRF protection not working with context path
 
@@ -523,7 +536,7 @@ CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
 repository.setCookieName("MY-CSRF-TOKEN");
 repository.setHeaderName("X-MY-CSRF-TOKEN");
 repository.setParameterName("_csrf");
-repository.setCookieHttpOnly(false);
+repository.setCookieCustomizer(cookie -> cookie.httpOnly(false));
 
 http.csrf(csrf -> csrf
     .csrfTokenRepository(repository)
@@ -538,32 +551,22 @@ public static final String CSRF_COOKIE_NAME = "MY-CSRF-TOKEN";
 
 ### Conditional CSRF Protection
 
-Enable CSRF only for browser requests:
+Exempt only what you must, based on path and method, for example:
 
 ```java
 http.csrf(csrf -> csrf
-    .requireCsrfProtectionMatcher(request -> {
-        // Require CSRF for browser requests (non-API)
-        String method = request.getMethod();
-        if ("GET".equals(method) || "HEAD".equals(method) ||
-            "TRACE".equals(method) || "OPTIONS".equals(method)) {
-            return false;  // Safe methods
-        }
-
-        String header = request.getHeader("X-Requested-With");
-        if ("XMLHttpRequest".equals(header)) {
-            return true;  // AJAX requests
-        }
-
-        String accept = request.getHeader("Accept");
-        if (accept != null && accept.contains("application/json")) {
-            return false;  // API clients
-        }
-
-        return true;  // Browser requests
-    })
+    .ignoringRequestMatchers(
+        PathPatternRequestMatcher.withDefaults().matcher(POST, adminServer.path("/instances"))
+    )
 )
 ```
+
+:::warning
+Do not disable CSRF based on request headers such as `Accept: application/json` or `X-Requested-With`. Browsers let
+any website send these headers cross-site (`Accept` is CORS-safelisted, and `X-Requested-With` can be set by attackers
+where CORS is permissive), so a header-based matcher can be bypassed. Base exemptions on path, method or authentication
+type (e.g. requests authenticated with HTTP Basic or a bearer token instead of a session cookie).
+:::
 
 ### Multiple Security Filter Chains
 
