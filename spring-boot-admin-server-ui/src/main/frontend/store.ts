@@ -17,10 +17,10 @@ import {
   Subscription,
   bufferTime,
   concat,
-  concatMap,
   defer,
   delay,
   filter,
+  ignoreElements,
   map,
   retryWhen,
   tap,
@@ -92,11 +92,18 @@ export default class ApplicationStore {
       return;
     }
     const list = defer(() => Application.list()).pipe(
-      tap(() => this._dispatchEvent('connected')),
-      concatMap((message) => message.data),
+      tap(({ data }) => {
+        this._dispatchEvent('connected');
+        this.replaceApplications(data);
+      }),
+      ignoreElements(),
     );
-
-    const stream = Application.getStream().pipe(map((message) => message.data));
+    const stream = Application.getStream().pipe(
+      map((message) => message.data),
+      bufferTime(250),
+      filter((updates) => updates.length > 0),
+      tap((updates) => this.updateApplications(updates)),
+    );
 
     this.subscription = concat(list, stream)
       .pipe(
@@ -106,12 +113,19 @@ export default class ApplicationStore {
             delay(5000),
           ),
         ),
-        bufferTime(250),
-        filter((a) => a.length > 0),
       )
-      .subscribe({
-        next: (applications) => this.updateApplications(applications),
-      });
+      .subscribe();
+  }
+
+  private replaceApplications(applications: Application[]) {
+    const names = new Set(applications.map((application) => application.name));
+    for (const [name, application] of this._applications) {
+      if (!names.has(name)) {
+        this._applications.delete(name);
+        this._dispatchEvent('removed', application);
+      }
+    }
+    this.updateApplications(applications);
   }
 
   updateApplications(applications: Application[]) {

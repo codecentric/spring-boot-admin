@@ -1,6 +1,6 @@
 import { waitFor } from '@testing-library/vue';
 import { HttpResponse, http } from 'msw';
-import { ReplaySubject } from 'rxjs';
+import { ReplaySubject, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerWithOneInstance } from '@/mocks/fixtures/eventStream/registerWithOneInstance';
@@ -156,3 +156,40 @@ describe('store listeners', () => {
     expect(registered).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([false, true])(
+  'reconciles the application list on reconnect (empty snapshot: %s)',
+  async (empty) => {
+    vi.useFakeTimers();
+    const store = new ApplicationStore();
+    const first = new Application(registerWithOneInstance);
+    const other = new Application({
+      ...registerWithOneInstance,
+      name: 'billing',
+    });
+    const stream = new Subject();
+    vi.spyOn(Application, 'getStream').mockReturnValue(stream);
+    const list = vi
+      .spyOn(Application, 'list')
+      .mockResolvedValueOnce({ data: [first, other] } as never)
+      .mockResolvedValueOnce({ data: empty ? [] : [other] } as never);
+    const changed = vi.fn();
+    const removed = vi.fn();
+    store.addEventListener('changed', changed);
+    store.addEventListener('removed', removed);
+    try {
+      store.start();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(changed).toHaveBeenLastCalledWith([first, other]);
+      stream.error(new Error('connection lost'));
+      await vi.advanceTimersByTimeAsync(5250);
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(changed).toHaveBeenLastCalledWith(empty ? [] : [other]);
+      expect(removed).toHaveBeenCalledWith(first);
+    } finally {
+      store.stop();
+      list.mockRestore();
+      vi.useRealTimers();
+    }
+  },
+);
