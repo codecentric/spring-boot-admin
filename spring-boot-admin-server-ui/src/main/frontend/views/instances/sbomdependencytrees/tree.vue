@@ -50,7 +50,14 @@
 <script setup lang="ts">
 import * as d3 from 'd3';
 import { debounce } from 'lodash-es';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import SbaAlert from '@/components/sba-alert.vue';
@@ -59,11 +66,11 @@ import SbaPanel from '@/components/sba-panel.vue';
 import Instance from '@/services/instance';
 import {
   D3DependencyTree,
+  DependencyTreeData,
   createDependencyTree,
   rerenderDependencyTree,
 } from '@/views/instances/sbomdependencytrees/dependencyTree';
 import {
-  SbomDependency,
   filterTree,
   normalizeData,
 } from '@/views/instances/sbomdependencytrees/sbomUtils';
@@ -77,15 +84,11 @@ const props = defineProps<{
 const { t } = useI18n();
 
 const treeContainer = ref<HTMLElement | null>(null);
-const dependencies = ref<SbomDependency[]>([]);
-const rootRef = ref<string>();
+const normalizedData = shallowRef<DependencyTreeData | null>(null);
 const rootNode = ref<D3DependencyTree | null>(null);
 const error = ref<string | null>(null);
 const isLoading = ref<boolean | null>(true);
 
-const normalizedData = computed(() =>
-  normalizeData(dependencies.value, rootRef.value),
-);
 const filteredData = computed(() =>
   filterTree(normalizedData.value, props.filter || ''),
 );
@@ -95,8 +98,12 @@ const fetchSbomDependencies = async (sbomId: string): Promise<void> => {
   isLoading.value = true;
   try {
     const res = await props.instance.fetchSbom(sbomId);
-    dependencies.value = res.data.dependencies ?? [];
-    rootRef.value = res.data.metadata?.component?.['bom-ref'];
+    const root = res.data.metadata?.component;
+    normalizedData.value = normalizeData(
+      res.data.dependencies ?? [],
+      root?.['bom-ref'],
+      [...(root ? [root] : []), ...(res.data.components ?? [])],
+    );
     await renderTree();
   } catch (err) {
     console.warn('Fetching sbom failed:', err);

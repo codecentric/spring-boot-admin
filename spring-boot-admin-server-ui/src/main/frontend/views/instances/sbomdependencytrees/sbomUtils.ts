@@ -9,12 +9,41 @@ export type SbomDependency = {
 export const normalizeNodeName = (name: string): string =>
   name.replace(/^[^\/]*\//, '').replace(/\?.*$/, '');
 
+type SbomComponent = {
+  'bom-ref'?: string;
+  group?: string;
+  name?: string;
+  purl?: string;
+  version?: string;
+  components?: SbomComponent[];
+};
+
+function componentLabels(components: SbomComponent[]) {
+  const labels = new Map<string, string>();
+  const visit = (component: SbomComponent) => {
+    const ref = component['bom-ref'];
+    if (ref && component.purl) {
+      labels.set(ref, normalizeNodeName(component.purl));
+    } else if (ref && !ref.startsWith('pkg:') && component.name) {
+      const name = [component.group, component.name].filter(Boolean).join('/');
+      labels.set(
+        ref,
+        component.version ? `${name}@${component.version}` : name,
+      );
+    }
+    component.components?.forEach(visit);
+  };
+  components.forEach(visit);
+  return labels;
+}
+
 function expandDependency(
   ref: string,
   dependenciesByRef: Map<string, SbomDependency>,
   ancestors: Set<string>,
+  labels: Map<string, string>,
 ): DependencyTreeData {
-  const name = normalizeNodeName(ref);
+  const name = labels.get(ref) ?? normalizeNodeName(ref);
   if (ancestors.has(ref)) return { name, cycle: true };
 
   // Only ancestors on this path form a cycle; shared dependencies in other
@@ -25,7 +54,7 @@ function expandDependency(
     name,
     children: dependsOn.length
       ? dependsOn.map((child) =>
-          expandDependency(child, dependenciesByRef, path),
+          expandDependency(child, dependenciesByRef, path, labels),
         )
       : undefined,
   };
@@ -35,6 +64,7 @@ export const retrieveChildren = (
   dependsOn: string[],
   sbomDependencies: SbomDependency[],
   ancestors: Set<string> = new Set(),
+  labels = new Map<string, string>(),
 ): DependencyTreeData[] | undefined => {
   if (!dependsOn.length) return undefined;
 
@@ -42,25 +72,28 @@ export const retrieveChildren = (
     sbomDependencies.map((dependency) => [dependency.ref, dependency]),
   );
   return dependsOn.map((item) =>
-    expandDependency(item, dependenciesByRef, ancestors),
+    expandDependency(item, dependenciesByRef, ancestors, labels),
   );
 };
 
 export const normalizeData = (
   sbomDependencies: SbomDependency[],
   rootRef: string | undefined,
+  components: SbomComponent[] = [],
 ): DependencyTreeData | null => {
   if (!rootRef) return null;
 
   const root = sbomDependencies.find((node) => node.ref === rootRef);
   if (!root) return null;
 
+  const labels = componentLabels(components);
   return {
-    name: normalizeNodeName(root.ref),
+    name: labels.get(root.ref) ?? normalizeNodeName(root.ref),
     children: retrieveChildren(
       root.dependsOn ?? [],
       sbomDependencies,
       new Set([root.ref]),
+      labels,
     ),
   };
 };

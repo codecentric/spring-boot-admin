@@ -156,6 +156,39 @@ describe('TreeGraph root selection', () => {
     { ref: 'library-c', dependsOn: [] },
   ];
 
+  it('finds packages by name when the SBOM links components by UUID', async () => {
+    const ref = 'urn:uuid:f775a649-e7f9-4619-bf11-239a870966bf';
+    server.use(
+      http.get('/instances/:instanceId/actuator/sbom/application', () =>
+        HttpResponse.json({
+          metadata: {
+            component: {
+              'bom-ref': 'app-id',
+              group: 'acme',
+              name: 'orders',
+              version: '1.0',
+            },
+          },
+          components: [
+            {
+              'bom-ref': ref,
+              group: 'org.example',
+              name: 'jdbc-driver',
+              version: '2.0',
+            },
+          ],
+          dependencies: [{ ref: 'app-id', dependsOn: [ref] }, { ref }],
+        }),
+      ),
+    );
+    render(TreeGraph, {
+      props: { instance, sbomId: 'application', filter: 'jdbc-driver' },
+    });
+    expect(await screen.findByText('orders')).toBeVisible();
+    expect(screen.getByText('jdbc-driver')).toBeVisible();
+    expect(screen.getByText('org.example')).toBeVisible();
+  });
+
   it('uses the metadata root from the fetched SBOM', async () => {
     server.use(
       http.get('/instances/:instanceId/actuator/sbom/application', () =>
