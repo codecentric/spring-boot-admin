@@ -247,9 +247,7 @@ const compositeEntries = computed(() =>
   healthEntries.value.map(([name, value]) => ({ name, value })),
 );
 
-const isComposite = computed(
-  () => childHealth.value.length > 0,
-);
+const isComposite = computed(() => childHealth.value.length > 0);
 
 const isCollapsed = ref(readCollapsedFromStorage());
 

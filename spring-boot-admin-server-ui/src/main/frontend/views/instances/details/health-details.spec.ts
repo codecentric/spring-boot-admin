@@ -537,8 +537,9 @@ describe('HealthDetails', () => {
         },
       });
 
-      expect(await screen.findByRole('definition', { name: 'services' }))
-        .toHaveTextContent('3');
+      expect(
+        await screen.findByRole('definition', { name: 'services' }),
+      ).toHaveTextContent('3');
       expect(
         screen.getByRole('definition', { name: 'description' }),
       ).toHaveTextContent('Connected to discovery');
@@ -578,9 +579,9 @@ describe('HealthDetails', () => {
         await screen.findByRole('group', { name: 'childComponent' }),
       ).toBeInTheDocument();
       expect(screen.getByText('composite detail')).toBeInTheDocument();
-      expect(screen.getByRole('definition', { name: 'detail' })).toHaveTextContent(
-        'child detail',
-      );
+      expect(
+        screen.getByRole('definition', { name: 'detail' }),
+      ).toHaveTextContent('child detail');
     });
 
     it('should not show toggle button when details only contain child health components', async () => {
