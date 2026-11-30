@@ -42,15 +42,15 @@
     </div>
   </div>
 
-  <!-- Children of composite: indented, rendered as DOM siblings (outside role="group") -->
+  <!-- Composite entries: indented, rendered as DOM siblings (outside role="group") -->
   <template v-if="isComposite && !isCollapsed">
     <div class="health-section-children">
       <health-details
-        v-for="(child, idx) in childHealth"
-        :key="`${child.name}_${idx}`"
+        v-for="(entry, idx) in compositeEntries"
+        :key="`${entry.name}_${idx}`"
         :instance="instance"
-        :name="child.name"
-        :health="child.value"
+        :name="entry.name"
+        :health="entry.value"
       />
     </div>
   </template>
@@ -243,8 +243,12 @@ const childHealth = computed(() =>
     .map(([name, value]) => ({ name, value })),
 );
 
+const compositeEntries = computed(() =>
+  healthEntries.value.map(([name, value]) => ({ name, value })),
+);
+
 const isComposite = computed(
-  () => childHealth.value.length > 0 && details.value.length === 0,
+  () => childHealth.value.length > 0,
 );
 
 const isCollapsed = ref(readCollapsedFromStorage());

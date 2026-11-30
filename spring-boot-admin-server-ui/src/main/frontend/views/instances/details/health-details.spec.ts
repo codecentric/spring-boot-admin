@@ -498,6 +498,91 @@ describe('HealthDetails', () => {
       expect(dbComponent).toBeInTheDocument();
     });
 
+    it('should render details belonging to a nested health contributor', async () => {
+      localStorage.setItem(
+        `de.codecentric.spring-boot-admin.health-details.parent.${mockInstance.id}.collapsed`,
+        'false',
+      );
+      localStorage.setItem(
+        `de.codecentric.spring-boot-admin.health-details.discoveryComposite.${mockInstance.id}.collapsed`,
+        'false',
+      );
+      localStorage.setItem(
+        `de.codecentric.spring-boot-admin.health-details.discoveryClient.${mockInstance.id}.collapsed`,
+        'false',
+      );
+      const healthMock = {
+        status: 'UP',
+        details: {
+          discoveryComposite: {
+            status: 'UP',
+            details: {
+              discoveryClient: {
+                status: 'UP',
+                details: {
+                  services: 3,
+                  description: 'Connected to discovery',
+                },
+              },
+            },
+          },
+        },
+      };
+
+      render(HealthDetails, {
+        props: {
+          name: 'parent',
+          health: healthMock,
+          instance: mockInstance,
+        },
+      });
+
+      expect(await screen.findByRole('definition', { name: 'services' }))
+        .toHaveTextContent('3');
+      expect(
+        screen.getByRole('definition', { name: 'description' }),
+      ).toHaveTextContent('Connected to discovery');
+    });
+
+    it('should render both child contributors and ordinary details in a composite', async () => {
+      localStorage.setItem(
+        `de.codecentric.spring-boot-admin.health-details.parent.${mockInstance.id}.collapsed`,
+        'false',
+      );
+      localStorage.setItem(
+        `de.codecentric.spring-boot-admin.health-details.childComponent.${mockInstance.id}.collapsed`,
+        'false',
+      );
+      const healthMock = {
+        status: 'UP',
+        details: {
+          childComponent: {
+            status: 'UP',
+            details: {
+              detail: 'child detail',
+            },
+          },
+          message: 'composite detail',
+        },
+      };
+
+      render(HealthDetails, {
+        props: {
+          name: 'parent',
+          health: healthMock,
+          instance: mockInstance,
+        },
+      });
+
+      expect(
+        await screen.findByRole('group', { name: 'childComponent' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('composite detail')).toBeInTheDocument();
+      expect(screen.getByRole('definition', { name: 'detail' })).toHaveTextContent(
+        'child detail',
+      );
+    });
+
     it('should not show toggle button when details only contain child health components', async () => {
       const healthMock = {
         status: 'UP',
