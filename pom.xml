@@ -58,7 +58,7 @@
 
         <wiremock.version>3.13.2</wiremock.version>
         <hazelcast.version>5.7.0</hazelcast.version>
-        <awaitility.version>4.3.0</awaitility.version>
+        <awaitility.version>4.4.0</awaitility.version>
         <jetty.version>12.1.15</jetty.version>
 
         <!-- plugin versions -->
