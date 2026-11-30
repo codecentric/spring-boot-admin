@@ -18,6 +18,7 @@ package de.codecentric.boot.admin.server.notify;
 
 import java.net.URI;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -31,6 +32,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestTemplate;
 import reactor.core.publisher.Mono;
 
@@ -134,10 +136,10 @@ public class OpsGenieNotifier extends AbstractStatusChangeNotifier {
 			body.put("alias", generateAlias(instance));
 			body.put("description", getDescription(event, instance));
 			if (actions != null) {
-				body.put("actions", actions);
+				body.put("actions", List.of(StringUtils.tokenizeToStringArray(actions, ",")));
 			}
 			if (tags != null) {
-				body.put("tags", tags);
+				body.put("tags", List.of(StringUtils.tokenizeToStringArray(tags, ",")));
 			}
 			if (entity != null) {
 				body.put("entity", entity);

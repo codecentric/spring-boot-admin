@@ -17,6 +17,7 @@
 package de.codecentric.boot.admin.server.notify;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -63,7 +64,7 @@ class OpsGenieNotifierTest {
 		notifier.setUser("--user--");
 		notifier.setSource("--source--");
 		notifier.setEntity("--entity--");
-		notifier.setTags("--tag1--,--tag2--");
+		notifier.setTags("--tag1--, --tag2--");
 		notifier.setActions("--action1--,--action2--");
 	}
 
@@ -122,8 +123,8 @@ class OpsGenieNotifierTest {
 			expected.put("alias", "App_-id-");
 			expected.put("description", getDescription(expectedOldStatus, expectedNewStatus));
 			expected.put("entity", "--entity--");
-			expected.put("tags", "--tag1--,--tag2--");
-			expected.put("actions", "--action1--,--action2--");
+			expected.put("tags", List.of("--tag1--", "--tag2--"));
+			expected.put("actions", List.of("--action1--", "--action2--"));
 
 			Map<String, Object> details = new HashMap<>();
 			details.put("type", "link");
