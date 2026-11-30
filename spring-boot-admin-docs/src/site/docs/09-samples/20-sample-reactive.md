@@ -27,7 +27,8 @@ web framework. This sample showcases how to run Admin Server in a fully reactive
 ## Prerequisites
 
 - Java 17 or higher
-- Maven 3.6+
+- Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
 
 ## Running the Sample
 
@@ -48,13 +49,17 @@ The application runs with the `insecure` profile by default, allowing access wit
 mvn spring-boot:run -Dspring-boot.run.profiles=secure
 ```
 
-**Login Credentials**: Configure in `application.yml` or use default Spring Security credentials
+**Login Credentials**: `user` / `password` (fixed in `application-secure.yml`)
 
 ### Change Port
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
+
+`spring.boot.admin.client.url` is hard-coded to `http://localhost:8080` in `application.yml`, so it must be changed as
+well for the sample to register itself.
 
 ## Key Differences from Servlet Sample
 
@@ -118,7 +123,7 @@ public class SpringBootAdminReactiveApplication {
         this.adminServer = adminServer;
     }
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminReactiveApplication.class, args);
     }
 
@@ -274,10 +279,11 @@ Flux<Instance> instances = instanceRepository.findAll();
 Flux<InstanceEvent> events = eventStore.findAll();
 
 // HTTP calls are reactive
-Mono<ClientResponse> response = webClient
+Mono<ResponseEntity<Void>> response = webClient
     .get()
     .uri("/actuator/health")
-    .exchange();
+    .retrieve()
+    .toBodilessEntity();
 ```
 
 ### 2. Efficient Resource Usage
@@ -326,10 +332,8 @@ Monitor thread usage:
 
 ```bash
 # Check thread count (should be low)
-jcmd <pid> Thread.print | grep "nioEventLoopGroup" | wc -l
+jcmd <pid> Thread.print | grep "reactor-http-nio" | wc -l
 ```
-
-Expected: ~4-8 threads vs. hundreds in servlet mode under load
 
 ### Performance Testing
 
@@ -452,7 +456,8 @@ java.lang.ClassNotFoundException: reactor.netty.http.server.HttpServer
 If port 8080 is in use:
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
 
 ### Security Configuration Not Applied
@@ -494,10 +499,11 @@ public Notifier customReactiveNotifier() {
 @Bean
 public InstanceWebClientCustomizer customTimeout() {
     return (builder) -> builder
-        .clientConnector(new ReactorClientHttpConnector(
-            HttpClient.create()
-                .responseTimeout(Duration.ofSeconds(10))
-        ));
+        .webClient(WebClient.builder()
+            .clientConnector(new ReactorClientHttpConnector(
+                HttpClient.create()
+                    .responseTimeout(Duration.ofSeconds(10))
+            )));
 }
 ```
 

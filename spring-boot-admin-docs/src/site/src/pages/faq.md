@@ -206,7 +206,7 @@ Also ensure your Admin Server has `@EnableDiscoveryClient`:
 @EnableAdminServer
 @EnableDiscoveryClient
 public class AdminServerApplication {
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(AdminServerApplication.class, args);
     }
 }
@@ -241,11 +241,13 @@ This is a known issue with Eureka's `DiscoveryClient` implementation - it filter
 
 This can happen with certain cloud platforms (PCF, Kubernetes) when instances share the same hostname.
 
-**Solution:** Ensure each instance has a unique instance ID:
+**Solution:** Instance IDs are a hash of the health URL (`HashingInstanceUrlIdGenerator`), so each instance needs a unique health URL. Register each instance with its own pod IP or hostname, for example:
 
 ```properties
-spring.boot.admin.client.instance.metadata.instanceId=${spring.application.name}:${random.value}
+spring.boot.admin.client.instance.service-base-url=http://${POD_IP}:${server.port}
 ```
+
+Alternatively, provide a custom `InstanceIdGenerator` bean. The `instanceId` metadata is only used by the Cloud Foundry specific generator.
 
 ---
 
@@ -271,15 +273,30 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/assets/**", "/login").permitAll()
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll() // https://github.com/spring-projects/spring-security/issues/11027
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form.loginPage("/login"))
             .logout(logout -> logout.logoutUrl("/logout"))
-            .httpBasic(withDefaults());
+            .httpBasic(withDefaults())
+            .addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+                    PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+                ));
         return http.build();
     }
 }
 ```
+
+The CSRF block is required: clients register via `POST /instances` (which would otherwise get `403`), and the UI
+reads the `XSRF-TOKEN` cookie. The UI also needs a filter that writes this cookie on every request
+(`CustomCsrfFilter`). See [Securing Spring Boot Admin Server](/docs/server/security) for the complete
+configuration.
 
 ### CORS errors when accessing client applications
 
@@ -309,11 +326,15 @@ public WebMvcConfigurer corsConfigurer() {
 
 By default, Spring Security's CSRF protection can block registration requests.
 
-**Solution:** Exempt the registration endpoint:
+**Solution:** Exempt the registration (`POST /instances`) and deregistration (`DELETE /instances/*`) endpoints:
 
 ```java
 http.csrf(csrf -> csrf
-    .ignoringRequestMatchers("/instances", "/actuator/**")
+    .ignoringRequestMatchers(
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+        PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+    )
 );
 ```
 
@@ -385,10 +406,16 @@ Or create a custom filtered notifier:
 ```java
 @Bean
 @Primary
-public FilteringNotifier filteringNotifier(Notifier delegate, InstanceRepository repository) {
+public FilteringNotifier filteringNotifier(InstanceRepository repository,
+        ObjectProvider<List<Notifier>> otherNotifiers) {
+    CompositeNotifier delegate = new CompositeNotifier(otherNotifiers.getIfAvailable(Collections::emptyList));
     return new FilteringNotifier(delegate, repository);
 }
 ```
+
+Mark the `FilteringNotifier` `@Primary` and do not inject a plain `Notifier delegate`. See
+[Event Filtering](/docs/reference/event-types#event-filtering) for details. To combine filtering with reminding, see
+[Event Reminders](/docs/reference/event-types#event-reminders).
 
 ---
 
@@ -403,12 +430,26 @@ When health endpoints are secured in Kubernetes, the Admin Server cannot access 
 
 **Solution:** Either:
 
-1. **Make health endpoint public** (for Kubernetes probes):
+1. **Make health endpoint public** (for Kubernetes probes). Expose the endpoint and permit it in the client's Spring
+   Security configuration:
 
 ```properties
-management.endpoint.health.show-details=when-authorized
 management.endpoints.web.exposure.include=health,info
 ```
+
+```java
+@Bean
+public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    http.authorizeHttpRequests(auth -> auth
+        .requestMatchers("/actuator/health/**").permitAll()
+        .anyRequest().authenticated());
+    return http.build();
+}
+```
+
+   Alternatively, keep the endpoint secured and let the Admin Server authenticate by registering the credentials as
+   instance metadata (`spring.boot.admin.client.instance.metadata.user.name` and
+   `spring.boot.admin.client.instance.metadata.user.password`).
 
 2. **Configure separate ports** for management endpoints:
 
@@ -428,7 +469,7 @@ This happens with multi-port services (e.g., HTTP + gRPC).
 **Solution:** Explicitly configure the management base URL:
 
 ```properties
-spring.boot.admin.client.instance.management-base-url=http://my-service:8081/actuator
+spring.boot.admin.client.instance.management-base-url=http://my-service:8081
 ```
 
 ### Liveness probe failures causing cascading restarts
@@ -496,14 +537,17 @@ spring.boot.admin.ui.extension-resource-locations=file:///path/to/custom-ui/targ
 
 > **Related Issues:** [#1385](https://github.com/codecentric/spring-boot-admin/issues/1385)
 
-Yes, use the `isEnabled` function in view registration:
+Yes, register an instance view (`parent: 'instances'`) and use the `isEnabled` function. Only instance views receive the
+`instance`; top-level views get `isEnabled` called without arguments.
 
 ```javascript
 viewRegistry.addView({
-  name: 'custom-view',
-  path: '/custom',
+  name: 'instances/custom',
+  parent: 'instances',
+  path: 'custom',
   component: CustomComponent,
-  isEnabled: ({instance}) => instance.hasTag('custom-enabled')
+  label: 'Custom',
+  isEnabled: ({instance}) => instance.registration.metadata?.['custom-enabled'] === 'true'
 });
 ```
 
@@ -532,8 +576,8 @@ spring.boot.admin.monitor.info-interval=1m
 
 ```xml
 <dependency>
-    <groupId>de.codecentric</groupId>
-    <artifactId>spring-boot-admin-server-cloud</artifactId>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-hazelcast</artifactId>
 </dependency>
 <dependency>
     <groupId>com.hazelcast</groupId>

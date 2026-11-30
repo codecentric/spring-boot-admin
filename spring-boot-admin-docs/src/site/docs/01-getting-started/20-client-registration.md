@@ -101,7 +101,7 @@ spring:
       client:
         instance:
           service-url: https://my-app.example.com
-          service-host-type: IP  # or CANONICAL
+          service-host-type: CANONICAL_HOST_NAME  # or IP, HOST_NAME
 ```
 
 #### Registration Interval
@@ -126,12 +126,21 @@ Admin Server can discover applications automatically.
 
 #### Step 1: Add Eureka Client Dependency
 
-Add to your application:
+Add to your application (versions are managed by the BOMs described in
+[Integration](../04-integration/index.md#dependency-versions)):
 
 ```xml title="pom.xml"
 <dependency>
     <groupId>org.springframework.cloud</groupId>
     <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
 </dependency>
 ```
 
@@ -160,7 +169,8 @@ management:
 
 #### Step 3: Enable Discovery on Admin Server
 
-Add Eureka client to your Admin Server:
+Add Eureka client to your Admin Server (versions are managed by the BOMs described in
+[Integration](../04-integration/index.md#dependency-versions)):
 
 ```xml title="pom.xml"
 <dependency>
@@ -178,7 +188,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 @EnableAdminServer
 @SpringBootApplication
 public class SpringBootAdminApplication {
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminApplication.class, args);
     }
 }

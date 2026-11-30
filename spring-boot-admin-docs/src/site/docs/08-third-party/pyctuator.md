@@ -34,10 +34,13 @@ Pyctuator(
     app_name,
     app_url="http://example-app.com",
     pyctuator_endpoint_url="http://example-app.com/pyctuator",
-    registration_url=os.getenv("SPRING_BOOT_ADMIN_URL")
+    registration_url=os.getenv("SPRING_BOOT_ADMIN_URL", "http://localhost:8080") + "/instances"
 )
 app.run()
 ```
+
+`registration_url` must be the full URL of the Admin Server's registration endpoint (`POST {contextPath}/instances`).
+Set `SPRING_BOOT_ADMIN_URL` to the Admin Server base URL (including any context path); the example appends `/instances`.
 
 For further details and examples, see
 Pyctuator’s [documentation](https://github.com/SolarEdgeTech/pyctuator/blob/master/README.md)

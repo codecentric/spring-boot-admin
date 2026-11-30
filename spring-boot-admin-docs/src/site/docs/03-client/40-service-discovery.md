@@ -29,7 +29,8 @@ eliminates the need for:
 
 ### Server Setup
 
-Add Eureka Client to your Admin Server:
+Add Eureka Client to your Admin Server (versions are managed by the BOMs described in
+[Integration](../04-integration/index.md#dependency-versions)):
 
 ```xml title="pom.xml"
 <dependency>
@@ -48,7 +49,7 @@ import de.codecentric.boot.admin.server.config.EnableAdminServer;
 @EnableAdminServer
 @SpringBootApplication
 public class SpringBootAdminApplication {
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminApplication.class, args);
     }
 }
@@ -88,6 +89,14 @@ Add Eureka Client to your application (no Admin Client needed):
 <dependency>
     <groupId>org.springframework.cloud</groupId>
     <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
 </dependency>
 ```
 
@@ -132,6 +141,12 @@ management:
       show-details: ALWAYS
 ```
 
+:::note
+`user-name`/`user-password` and `username`/`userpassword` are equivalent to `user.name`/`user.password`. The credentials
+are sent to the server as metadata and are visible to anyone who can read the registry or the metadata. The server only
+masks values of keys matching its sanitize patterns in its API output.
+:::
+
 ### Eureka Metadata
 
 Add custom metadata through Eureka:
@@ -163,7 +178,7 @@ eureka:
 @EnableAdminServer
 @SpringBootApplication
 public class SpringBootAdminApplication {
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication.run(SpringBootAdminApplication.class, args);
     }
 }
@@ -189,6 +204,14 @@ spring:
     <groupId>org.springframework.cloud</groupId>
     <artifactId>spring-cloud-starter-consul-discovery</artifactId>
 </dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>
 ```
 
 ```yaml title="application.yml"
@@ -204,7 +227,7 @@ spring:
           user-name: ${spring.security.user.name}  # Note: dashes not dots!
           user-password: ${spring.security.user.password}
           environment: production
-          management-context-path: ${management.server.base-path:/actuator}
+          management-context-path: ${management.endpoints.web.base-path:/actuator}
 
 management:
   endpoints:
@@ -214,10 +237,11 @@ management:
 ```
 
 :::warning
-Consul does not allow dots (`.`) in metadata keys. Use dashes (`-`) or underscores (`_`) instead:
+Consul does not allow dots (`.`) in metadata keys. Use dashes (`-`) instead:
 
-- ✅ `user-name` or `user_name`
+- ✅ `user-name` or `username`
 - ❌ `user.name`
+- ❌ `user_name` (not recognised)
   :::
 
 ## Zookeeper Integration
@@ -249,6 +273,14 @@ spring:
     <groupId>org.springframework.cloud</groupId>
     <artifactId>spring-cloud-starter-zookeeper-discovery</artifactId>
 </dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+</dependency>
 ```
 
 ```yaml title="application.yml"
@@ -265,62 +297,74 @@ spring:
           management.context-path: /actuator
 ```
 
+:::note
+The dash forms (`user-name`/`user-password`, `username`/`userpassword`) are equivalent to the dotted keys. The
+credentials are sent to the server as metadata and are visible to anyone who can read the registry or the metadata. The
+server only masks values of keys matching its sanitize patterns in its API output.
+:::
+
 ## Filtering Discovered Services
 
-By default, the Admin Server monitors all discovered services. You can filter services using the `InstanceFilter`
-interface.
+By default, the Admin Server registers all discovered services. Discovery can be restricted with the properties below.
+Independently of that, an `InstanceFilter` can hide instances from the results.
 
-### Configuration-Based Filtering
+### Discovery Filtering
 
 ```yaml title="application.yml"
 spring:
   boot:
     admin:
       discovery:
-        ignored-services: consul,eureka,zookeeper  # Don't monitor discovery services
+        ignored-services: consul,eureka,zookeeper  # Don't register these discovered services
+```
+
+Instances can also be filtered by metadata:
+
+```yaml title="application.yml"
+spring:
+  boot:
+    admin:
+      discovery:
+        services: "*"  # Only register matching service IDs (default: *)
+        ignored-services: consul,eureka,zookeeper
+        instances-metadata:
+          monitorable: "true"  # Only register instances with this metadata
+        ignored-instances-metadata:
+          internal: "true"  # Don't register instances with this metadata
 ```
 
 ### Custom InstanceFilter
 
+An `InstanceFilter` is applied by the `InstanceRegistry` to all instances, whether they were registered by a client or
+discovered. It only filters the read results (`getInstances()` and `getInstance(id)`): matching instances are hidden
+from the API and UI, but they are still registered and their status is still polled. Return `true` to keep an
+instance, `false` to hide it.
+
 ```java
-import de.codecentric.boot.admin.server.domain.values.Registration;
+import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.services.InstanceFilter;
 import org.springframework.stereotype.Component;
+
+import java.util.Locale;
 
 @Component
 public class CustomInstanceFilter implements InstanceFilter {
 
     @Override
-    public boolean test(Registration registration) {
-        String name = registration.getName();
+    public boolean filter(Instance instance) {
+        String name = instance.getRegistration().getName().toLowerCase(Locale.ROOT);
 
-        // Ignore internal services
         if (name.startsWith("internal-")) {
             return false;
         }
 
-        // Only monitor services with specific metadata
-        String monitorable = registration.getMetadata().get("monitorable");
-        if (!"true".equals(monitorable)) {
-            return false;
-        }
-
-        return true;
+        String monitorable = instance.getRegistration().getMetadata().get("monitorable");
+        return "true".equals(monitorable);
     }
 }
 ```
 
-## Instance Preference Strategy
-
-When multiple instances of the same service exist, configure which instance URL to use:
-
-```yaml title="application.yml"
-spring:
-  boot:
-    admin:
-      discovery:
-        instance-prefer-ip: true  # Use IP instead of hostname
-```
+Eureka registers application names in upper case, so the example lower-cases the name before comparing.
 
 ## Management Context Path
 
@@ -336,8 +380,11 @@ eureka:
   instance:
     metadata-map:
       management.port: 9090
-      management.context-path: /management
+      management.context-path: /management/actuator
 ```
+
+The `management.context-path` metadata value is used verbatim, so it must be the full path
+to the actuator root (here `management.server.base-path` + `/actuator`).
 
 ## Health Check Configuration
 
@@ -362,7 +409,8 @@ eureka:
     metadata-map:
       management.context-path: /actuator  # Management endpoint path
       service-url: https://my-app.example.com  # Public service URL
-      management-url: http://internal-app:8080/actuator  # Internal mgmt URL
+      management.port: 8081  # Internal management port
+      management.address: internal-app  # Internal management host
 ```
 
 ## Securing Discovered Services
@@ -388,10 +436,14 @@ spring:
         default-user-name: admin
         default-password: ${DEFAULT_PASSWORD}
         service-map:
-          my-application:
+          MY-APPLICATION:
             user-name: app-admin
             user-password: ${APP_PASSWORD}
 ```
+
+The `service-map` key is matched exactly (case-sensitive) against the registered service name. Eureka registers
+application names in upper case (`MY-APPLICATION`), so use the upper-case name there. For Consul and Zookeeper, use the
+service name as registered.
 
 ## Advantages of Service Discovery
 
@@ -452,8 +504,8 @@ Set explicit management metadata:
 eureka:
   instance:
     metadata-map:
-      management.port: ${management.server.port}
-      management.context-path: ${management.server.base-path}
+      management.port: ${management.server.port:${server.port:8080}}
+      management.context-path: ${management.endpoints.web.base-path:/actuator}
 ```
 
 ### Health Check Failures

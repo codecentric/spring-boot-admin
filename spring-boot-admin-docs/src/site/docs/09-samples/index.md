@@ -57,7 +57,7 @@ repository.
 ### Prerequisites
 
 - Java 17 or higher
-- Maven 3.6 or higher
+- Maven 3.9 or higher
 - Docker (optional, for some samples)
 
 ### Build All Samples
@@ -72,7 +72,7 @@ mvn clean install -DskipTests
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-servlet
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure
 ```
 
 Access the Admin UI at: `http://localhost:8080`
@@ -82,19 +82,19 @@ Access the Admin UI at: `http://localhost:8080`
 Most secured samples use:
 
 - **Username**: `user`
-- **Password**: Check console output or `application.yml`
+- **Password**: See the sample's `application.yml` (for the servlet sample: `application-secure.yml`, `password`)
 
 ## Sample Features Comparison
 
 | Feature           | Servlet | Reactive | Eureka  | Consul  | Zookeeper | Hazelcast | Custom UI | WAR     | MCP     |
 |-------------------|---------|----------|---------|---------|-----------|-----------|-----------|---------|---------|
-| Web Stack         | Servlet | WebFlux  | Servlet | Servlet | Servlet   | Servlet   | Servlet   | Servlet | WebFlux |
-| Security          | ✅       | ✅        | ✅       | ✅       | -         | -         | -         | -       | -       |
+| Web Stack         | Servlet | WebFlux  | WebFlux | Servlet | Servlet   | Servlet   | Servlet   | Servlet | WebFlux |
+| Security          | ✅       | ✅        | ✅       | ✅       | ✅         | ✅         | -         | ✅       | -       |
 | Service Discovery | Static  | Static   | Eureka  | Consul  | Zookeeper | Static    | Static    | Static  | Static  |
 | Clustering        | -       | -        | -       | -       | -         | ✅         | -         | -       | -       |
-| Custom UI         | -       | -        | -       | -       | -         | -         | ✅         | -       | -       |
-| JMX Support       | ✅       | -        | -       | -       | -         | -         | -         | ✅       | -       |
-| Notifications     | ✅       | -        | -       | -       | -         | -         | -         | -       | -       |
+| Custom UI         | ✅       | -        | -       | -       | -         | -         | ✅         | -       | -       |
+| JMX (Jolokia)     | ✅       | -        | -       | -       | -         | -         | -         | -       | -       |
+| Notifications     | ✅       | -        | -       | -       | -         | ✅         | -         | -       | -       |
 | MCP Server        | -       | -        | -       | -       | -         | -         | -         | -       | ✅       |
 
 ## Common Configuration
@@ -148,14 +148,14 @@ All samples generate build information:
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-servlet
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure
 ```
 
 Features:
 
-- Security enabled
+- Security (`secure` profile) or no login (`insecure` profile)
 - Self-monitoring
-- Mail notifications
+- Notification filtering and reminders
 - Custom UI extensions
 
 ### 2. Eureka Sample (Recommended for Microservices)
@@ -175,7 +175,7 @@ Features:
 - Dynamic registration
 - No client library needed
 
-### 3. Hazelcast Sample (Recommended for Production)
+### 3. Hazelcast Sample (Clustering Example)
 
 ```bash
 # Start multiple instances
@@ -200,6 +200,7 @@ Some samples include Docker Compose configurations:
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-eureka
+mvn clean package -DskipTests
 docker-compose up
 ```
 
@@ -242,10 +243,12 @@ mvn test
 
 ### Port Already in Use
 
-Change the port:
+Change the port (for samples that register themselves, also adjust `spring.boot.admin.client.url`, which is hard-coded
+to `http://localhost:8080` in most samples; the Servlet sample additionally needs a profile such as `insecure`):
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
 
 Or in `application.yml`:
@@ -283,7 +286,7 @@ To add a new example there:
 
 ## See Also
 
-- [Getting Started](../02-getting-started/) - Basic setup guide
+- [Getting Started](../01-getting-started/) - Basic setup guide
 - [Server Configuration](../02-server/01-server.mdx) - Server configuration options
 - [Integration](../04-integration/) - Service discovery integration
 - [Customization](../06-customization/) - UI and server customization

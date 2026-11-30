@@ -131,7 +131,7 @@ Spring Boot Admin Server can run on either a Servlet or Reactive stack:
 </dependency>
 ```
 
-Best for traditional servlet-based applications and when you need features like Jolokia (JMX support).
+Best for traditional servlet-based applications.
 
 ### Reactive (WebFlux)
 

@@ -18,7 +18,7 @@ Spring Boot Admin Server needs CSRF protection for the web UI, but must exempt c
 
 ```mermaid
 graph TB
-    A["**Browser Admin UI**<br/>• Sends CSRF token in requests<br/>• Token stored in XSRF-TOKEN cookie<br/>• Angular/React reads cookie and sends X-XSRF-TOKEN header"] --> B["**Spring Boot Admin Server**<br/>• Validates CSRF token for UI requests<br/>• Exempts /instances endpoint client registration<br/>• Exempts /actuator/** health checks"]
+    A["**Browser Admin UI**<br/>• Sends CSRF token in requests<br/>• Token stored in XSRF-TOKEN cookie<br/>• Angular/React reads cookie and sends X-XSRF-TOKEN header"] --> B["**Spring Boot Admin Server**<br/>• Validates CSRF token for UI requests<br/>• Exempts /instances endpoint client registration<br/>• Exempts the server's own /actuator/**"]
     C["**Client Application**<br/>• Registers without CSRF token<br/>• Uses HTTP POST to /instances"] --> B
 ```
 
@@ -48,8 +48,10 @@ CSRF attacks trick authenticated users into performing unwanted actions:
 ```java
 package com.example.admin;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
@@ -81,6 +83,16 @@ public class SecurityConfig {
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
                     .matcher(adminServer.path("/login")))
                 .permitAll()
+                // Admin Server's own health/info (for load balancers)
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher("/actuator/health"))
+                .permitAll()
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher("/actuator/info"))
+                .permitAll()
+                // Async dispatches are already authorized (spring-security#11027)
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
+                .permitAll()
                 .anyRequest().authenticated()
             )
             .formLogin(formLogin -> formLogin
@@ -88,7 +100,7 @@ public class SecurityConfig {
             )
             .httpBasic(Customizer.withDefaults());
 
-        // Custom CSRF filter to expose token to JavaScript
+        // Custom CSRF filter to expose token to JavaScript (see "Custom CSRF Filter" below)
         http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class);
 
         // CSRF configuration
@@ -105,14 +117,9 @@ public class SecurityConfig {
                 // Client deregistration
                 PathPatternRequestMatcher.withDefaults()
                     .matcher(DELETE, adminServer.path("/instances/*")),
-                // Notification endpoints
-                PathPatternRequestMatcher.withDefaults()
-                    .matcher(POST, adminServer.path("/notifications/**")),
-                PathPatternRequestMatcher.withDefaults()
-                    .matcher(DELETE, adminServer.path("/notifications/**")),
                 // Admin Server's own actuator
                 PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/**"))
+                    .matcher("/actuator/**")
             )
         );
 
@@ -304,14 +311,21 @@ This works because `/instances` is in `ignoringRequestMatchers`.
 
 - Client applications don't have CSRF tokens
 - They register/deregister via simple HTTP POST/DELETE
-- Not vulnerable to CSRF (no browser session involved)
+- Registering clients do not use a browser session, so they cannot send a CSRF token
+
+:::warning
+This chain also enables form login with a `JSESSIONID` session. A browser that is logged in to the Admin Server can
+be driven cross-site against `POST /instances` and `DELETE /instances/*`, because these requests are not checked for a CSRF
+token. Keep the exemptions as narrow as possible (exact method and path), and set `SameSite=Lax` or `Strict` on the
+session cookie (e.g. `server.servlet.session.cookie.same-site=lax`). Prefer separate credentials (HTTP Basic) for registering clients.
+:::
 
 ### Actuator Endpoints
 
 ```java
 .ignoringRequestMatchers(
     PathPatternRequestMatcher.withDefaults()
-        .matcher(adminServer.path("/actuator/**"))
+        .matcher("/actuator/**")
 )
 ```
 
@@ -319,24 +333,20 @@ This works because `/instances` is in `ignoringRequestMatchers`.
 
 - Admin Server's own health checks
 - Load balancers, monitoring tools access these
-- No CSRF risk (stateless, no session)
 
-### Notification Endpoints
+The CSRF exemption only skips the token check, not authentication. Only `/actuator/health` and `/actuator/info` are
+permitted without credentials in the example above; all other `/actuator/**` requests still require authentication.
 
-```java
-.ignoringRequestMatchers(
-    PathPatternRequestMatcher.withDefaults()
-        .matcher(POST, adminServer.path("/notifications/**")),
-    PathPatternRequestMatcher.withDefaults()
-        .matcher(DELETE, adminServer.path("/notifications/**"))
-)
-```
+This exemption only covers the Admin Server's **own** actuator. The client actuator endpoints that the UI proxies under
+`/instances/*/actuator/**` are not matched by `/actuator/**` and need no exemption: the UI sends the CSRF token
+from the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header (see [Testing CSRF Protection](#testing-csrf-protection)).
 
-**Why?**
-
-- Webhook endpoints from external services (Slack, Teams, etc.)
-- Cannot provide CSRF tokens
-- Authenticated via other means (webhook secrets)
+:::warning
+The exemption applies to all methods, including state-changing actuator endpoints (e.g. `POST /actuator/loggers/*`,
+`POST /actuator/shutdown` if exposed). Because the same chain uses form login sessions, a logged-in browser can be driven
+cross-site against them. Use `SameSite` cookies, expose only the endpoints you need, or restrict the exemption to
+safe methods or specific paths.
+:::
 
 ---
 
@@ -360,6 +370,10 @@ PathPatternRequestMatcher.withDefaults()
 
 This becomes `/admin/instances` automatically.
 
+`adminServer.path()` only applies to Spring Boot Admin's own paths. The Admin Server's own actuator is not moved by
+`spring.boot.admin.context-path`, so keep matching it with plain `"/actuator/**"` (adapt it if you change
+`management.endpoints.web.base-path` or `server.servlet.context-path`).
+
 ---
 
 ## Testing CSRF Protection
@@ -369,7 +383,9 @@ This becomes `/admin/instances` automatically.
 **Without token**:
 
 ```bash
-curl -X POST http://localhost:8080/applications/my-app/restart \
+curl -X POST http://localhost:8080/instances/4711/actuator/loggers/ROOT \
+  -H "Content-Type: application/json" \
+  -d '{"configuredLevel": "DEBUG"}' \
   -H "Cookie: JSESSIONID=abc123"
 ```
 
@@ -378,17 +394,19 @@ curl -X POST http://localhost:8080/applications/my-app/restart \
 **With token**:
 
 ```bash
-curl -X POST http://localhost:8080/applications/my-app/restart \
+curl -X POST http://localhost:8080/instances/4711/actuator/loggers/ROOT \
+  -H "Content-Type: application/json" \
+  -d '{"configuredLevel": "DEBUG"}' \
   -H "Cookie: JSESSIONID=abc123; XSRF-TOKEN=def456" \
   -H "X-XSRF-TOKEN: def456"
 ```
 
-**Response**: `200 OK`
+**Response**: `204 No Content` (the instance id `4711` is a placeholder)
 
 ### Test Client Registration (Exempted)
 
 ```bash
-curl -X POST http://localhost:8080/instances \
+curl -u admin:password -X POST http://localhost:8080/instances \
   -H "Content-Type: application/json" \
   -d '{
     "name": "test-service",
@@ -396,7 +414,7 @@ curl -X POST http://localhost:8080/instances \
   }'
 ```
 
-**Response**: `201 Created` (no CSRF token needed)
+**Response**: `201 Created` (no CSRF token needed, but authentication is still required; without credentials the response is `401 Unauthorized`)
 
 ### Test Actuator (Exempted)
 
@@ -404,7 +422,15 @@ curl -X POST http://localhost:8080/instances \
 curl http://localhost:8080/actuator/health
 ```
 
-**Response**: `200 OK` (no CSRF token needed)
+**Response**: `200 OK` (`/actuator/health` is permitted without credentials in the example above)
+
+```bash
+curl -u admin:password -X POST http://localhost:8080/actuator/loggers/ROOT \
+  -H "Content-Type: application/json" \
+  -d '{"configuredLevel": "DEBUG"}'
+```
+
+**Response**: `204 No Content` (no CSRF token needed, but authentication is required)
 
 ---
 
@@ -443,10 +469,13 @@ server:
 **Options**:
 
 - `strict`: Cookie only sent for same-site requests (most secure)
-- `lax`: Cookie sent for top-level navigation (default)
+- `lax`: Cookie sent for top-level navigation
 - `none`: Cookie sent for all requests (requires `secure=true`)
 
-**Recommendation**: Use `lax` for Admin Server (allows direct navigation).
+Spring Boot does not set a default: without `server.servlet.session.cookie.same-site`, no `SameSite` attribute is
+sent and the browser's own default applies.
+
+**Recommendation**: Set `lax` or `strict` explicitly. `lax` allows direct navigation to the Admin Server.
 
 ---
 
@@ -505,17 +534,12 @@ server:
 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
 ```
 
-### Issue: Token changes on every request
+### Issue: Token changes unexpectedly
 
-**Expected behavior**. Spring Security generates new tokens regularly for security.
-
-**If problematic**: Use `CookieCsrfTokenRepository` with custom settings:
-
-```java
-CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-repository.setCookieName("XSRF-TOKEN");
-repository.setHeaderName("X-XSRF-TOKEN");
-```
+**Cause**: `CookieCsrfTokenRepository` keeps the token in the cookie and only generates a new one when none is stored. The
+token is replaced, for example, when the cookie is cleared or expires, or when the repository is cleared on login/logout
+(session fixation protection and `CsrfAuthenticationStrategy`). Read the current value from the cookie on every request
+instead of caching it in JavaScript.
 
 ### Issue: CSRF protection not working with context path
 
@@ -538,91 +562,54 @@ new AntPathRequestMatcher("/instances", POST.name())
 
 ## Advanced Configuration
 
-### Custom Token Header/Cookie Names
+### Custom Token Header/Parameter Names
+
+The header and parameter names are handed to the UI through the `_csrf` request attribute (`sba-settings.js`), so
+you can change them on the repository:
 
 ```java
-CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
-repository.setCookieName("MY-CSRF-TOKEN");
+CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 repository.setHeaderName("X-MY-CSRF-TOKEN");
 repository.setParameterName("_csrf");
-repository.setCookieHttpOnly(false);
 
 http.csrf(csrf -> csrf
     .csrfTokenRepository(repository)
 )
 ```
 
-Update `CustomCsrfFilter` accordingly:
-
-```java
-public static final String CSRF_COOKIE_NAME = "MY-CSRF-TOKEN";
-```
+:::warning
+Do not rename the cookie. The Admin UI only reads the cookie `XSRF-TOKEN` (for the logout form and, through
+Axios, for the request header). `CustomCsrfFilter` must keep writing `XSRF-TOKEN`, otherwise UI `POST` requests and
+logout are rejected with `403`.
+:::
 
 ### Conditional CSRF Protection
 
-Enable CSRF only for browser requests:
+Exempt only what you must, based on path and method, for example:
 
 ```java
 http.csrf(csrf -> csrf
-    .requireCsrfProtectionMatcher(request -> {
-        // Require CSRF for browser requests (non-API)
-        String method = request.getMethod();
-        if ("GET".equals(method) || "HEAD".equals(method) ||
-            "TRACE".equals(method) || "OPTIONS".equals(method)) {
-            return false;  // Safe methods
-        }
-
-        String header = request.getHeader("X-Requested-With");
-        if ("XMLHttpRequest".equals(header)) {
-            return true;  // AJAX requests
-        }
-
-        String accept = request.getHeader("Accept");
-        if (accept != null && accept.contains("application/json")) {
-            return false;  // API clients
-        }
-
-        return true;  // Browser requests
-    })
+    .ignoringRequestMatchers(
+        PathPatternRequestMatcher.withDefaults().matcher(POST, adminServer.path("/instances"))
+    )
 )
 ```
 
+:::warning
+Do not disable CSRF based on request headers such as `Accept: application/json` or `X-Requested-With`. Browsers let
+any website send these headers cross-site (`Accept` is CORS-safelisted, and `X-Requested-With` can be set by attackers
+where CORS is permissive), so a header-based matcher can be bypassed. Base exemptions on path, method or authentication
+type (e.g. requests authenticated with HTTP Basic or a bearer token instead of a session cookie).
+:::
+
 ### Multiple Security Filter Chains
 
-Separate CSRF rules for UI and API:
-
-```java
-@Configuration
-public class SecurityConfig {
-
-    @Bean
-    @Order(1)
-    public SecurityFilterChain apiFilterChain(HttpSecurity http,
-                                              AdminServerProperties adminServer) throws Exception {
-        http
-            .securityMatcher(adminServer.path("/api/**"))
-            .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
-            .httpBasic(Customizer.withDefaults())
-            .csrf(csrf -> csrf.disable());  // No CSRF for API
-
-        return http.build();
-    }
-
-    @Bean
-    @Order(2)
-    public SecurityFilterChain uiFilterChain(HttpSecurity http,
-                                             AdminServerProperties adminServer) throws Exception {
-        http
-            .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
-            .formLogin(/* ... */)
-            .csrf(csrf -> csrf  // CSRF for UI
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-            );
-
-        return http.build();
-    }
-}
-```
+The Admin Server does not expose a separate `/api/**` namespace: the UI and the registration endpoints share the same
+paths (`/instances`, `/applications`, ...). Splitting them into several filter chains is therefore usually not
+necessary. Use one `SecurityFilterChain` with the CSRF exemptions shown in the
+[complete example](#complete-example) instead. If you add further chains for your own endpoints, give them a
+`securityMatcher` on those paths and leave the Admin Server chain without a `securityMatcher` (and with the lowest
+precedence), so it still covers everything else.
 
 ---
 
@@ -648,6 +635,7 @@ package com.example.admin;
 
 import java.util.UUID;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -694,10 +682,13 @@ public class SecurityConfig {
                     .matcher(adminServer.path("/login")))
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/info")))
+                    .matcher("/actuator/info"))
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/health")))
+                    .matcher("/actuator/health"))
+                .permitAll()
+                // Async dispatches are already authorized (spring-security#11027)
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
                 .anyRequest().authenticated()
             )
@@ -720,7 +711,7 @@ public class SecurityConfig {
                     PathPatternRequestMatcher.withDefaults()
                         .matcher(DELETE, adminServer.path("/instances/*")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/actuator/**"))
+                        .matcher("/actuator/**")
                 )
             );
 

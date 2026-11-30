@@ -23,7 +23,7 @@ Server.
 
 ```mermaid
 graph TD
-    A["Instances Registered<br/>• service-a (env=prod)<br/>• service-b (env=dev)<br/>• service-c (env=prod)<br/>• service-d (env=test)"] --> B["InstanceFilter<br/>filter(instance) {<br/>  return 'prod'.equals(<br/>    instance.getMetadata().get('env')<br/>  );<br/>}"]
+    A["Instances Registered<br/>• service-a (env=prod)<br/>• service-b (env=dev)<br/>• service-c (env=prod)<br/>• service-d (env=test)"] --> B["InstanceFilter<br/>filter(instance) {<br/>  return 'prod'.equals(<br/>    instance.getRegistration().getMetadata().get('env')<br/>  );<br/>}"]
     B --> C["Visible Instances<br/>• service-a (env=prod)<br/>• service-c (env=prod)"]
 ```
 
@@ -83,7 +83,7 @@ public Mono<Instance> getInstance(InstanceId id) {
 
 - Filtered instances continue to be monitored
 - Events are still generated for filtered instances
-- Filtering only affects visibility in the UI and API
+- Filtering only affects visibility in the UI and API (queries via `InstanceRegistry`); the [MCP tools](../../07-mcp/index.md) read from the `InstanceRepository` directly and are not filtered
 
 ---
 
@@ -305,7 +305,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.stereotype.Component;
 
 import de.codecentric.boot.admin.server.services.InstanceFilter;
 
@@ -354,7 +353,6 @@ public class InstanceFilterConfig {
     }
 }
 
-@Component
 @ConfigurationProperties(prefix = "admin.filter")
 class FilterProperties {
     private boolean enabled = false;
@@ -433,9 +431,9 @@ public class InstanceFilterConfig {
 
 ## Advanced Filtering
 
-### Filter by Registration Time
+### Filter by Status Timestamp
 
-Show only recently registered instances:
+Show only instances whose status changed recently:
 
 ```java
 package com.example.admin;
@@ -454,13 +452,13 @@ public class InstanceFilterConfig {
     @Bean
     public InstanceFilter instanceFilter() {
         return instance -> {
-            Instant registrationTime = instance.getRegistration().getTimestamp();
-            if (registrationTime == null) {
+            Instant statusTimestamp = instance.getStatusTimestamp();
+            if (statusTimestamp == null) {
                 return true;
             }
 
-            // Show instances registered within last 7 days
-            Duration age = Duration.between(registrationTime, Instant.now());
+            // Show instances whose status changed within last 7 days
+            Duration age = Duration.between(statusTimestamp, Instant.now());
             return age.compareTo(Duration.ofDays(7)) < 0;
         };
     }
@@ -473,6 +471,8 @@ Show only instances with specific versions:
 
 ```java
 package com.example.admin;
+
+import java.util.Map;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -688,9 +688,12 @@ public InstanceFilter instanceFilter() {
 
 ### Issue: Filter not applied
 
-**Cause**: Multiple `InstanceFilter` beans defined.
+**Cause**: Multiple `InstanceFilter` beans defined. `InstanceRegistry` takes a single `InstanceFilter`, so with several
+beans the application fails to start with a `NoUniqueBeanDefinitionException`. The default filter (accepting all
+instances) is only registered if no `InstanceFilter` bean exists (`@ConditionalOnMissingBean`).
 
-**Solution**: Only define one `InstanceFilter` bean. Spring Boot Admin uses the first one it finds.
+**Solution**: Define exactly one `InstanceFilter` bean. To combine several rules, compose them in a single filter (see
+the `and`/`or` helpers above), for example `return instance -> envFilter.filter(instance) && statusFilter.filter(instance);`.
 
 ### Issue: Metadata not available
 
@@ -782,12 +785,11 @@ public InstanceFilter instanceFilter(
 
 ```yaml
 admin:
-  whitelist:
-    - payment-service
-    - user-service
-  blacklist:
-    - test-service
+  whitelist: payment-service,user-service
+  blacklist: test-service
 ```
+
+The properties are bound as comma-separated strings; `@Value` cannot read YAML lists (indexed keys such as `admin.whitelist[0]`).
 
 ---
 

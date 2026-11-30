@@ -27,15 +27,17 @@ Base URL becomes: `http://localhost:8080/admin`
 ## Content Types
 
 - **Request**: `application/json`
-- **Response**: `application/json` or `application/hal+json`
+- **Response**: `application/json`
 - **Streaming**: `text/event-stream` (Server-Sent Events)
+
+When the UI is installed (for example via `spring-boot-admin-starter-server`), `GET` requests to `/instances/**` and `/applications/**` whose `Accept` header includes `text/html` (or `*/*`, the `curl` default) are forwarded to the UI and return the HTML page. Send `Accept: application/json` to get JSON, as in the examples below. Requests to `/instances/{id}/actuator/**` are not forwarded.
 
 ## Authentication
 
 If Spring Security is enabled, all endpoints require authentication:
 
 ```bash
-curl -u user:password http://localhost:8080/instances
+curl -u user:password -H 'Accept: application/json' http://localhost:8080/instances
 ```
 
 Or use token-based authentication as configured in your security setup.
@@ -58,12 +60,12 @@ Register a new instance with the Admin Server.
   "serviceUrl": "http://localhost:8081",
   "metadata": {
     "startup": "2026-02-07T10:00:00Z",
-    "tags": {
-      "environment": "production"
-    }
+    "tags.environment": "production"
   }
 }
 ```
+
+Metadata is a flat map of strings. Keys prefixed with `tags.` are exposed as instance tags (here: `environment`).
 
 **Response**: `201 Created`
 
@@ -75,7 +77,7 @@ Register a new instance with the Admin Server.
 
 **Headers**:
 
-- `Location`: `/instances/abc123def456`
+- `Location`: `http://localhost:8080/instances/abc123def456` (absolute URL)
 
 **Example**:
 
@@ -141,7 +143,7 @@ Get all registered instances.
 **Example**:
 
 ```bash
-curl http://localhost:8080/instances
+curl -H 'Accept: application/json' http://localhost:8080/instances
 ```
 
 ---
@@ -163,7 +165,7 @@ Same as List All Instances, but filtered.
 **Example**:
 
 ```bash
-curl http://localhost:8080/instances?name=my-service
+curl -H 'Accept: application/json' 'http://localhost:8080/instances?name=my-service'
 ```
 
 ---
@@ -201,7 +203,7 @@ Get details of a specific instance.
 **Example**:
 
 ```bash
-curl http://localhost:8080/instances/abc123def456
+curl -H 'Accept: application/json' http://localhost:8080/instances/abc123def456
 ```
 
 ---
@@ -216,7 +218,7 @@ Remove an instance from the registry.
 
 - `id` (path): Instance ID
 
-**Response**: `204 No Content`
+**Response**: `204 No Content`, or `404 Not Found` if the instance doesn't exist.
 
 **Example**:
 
@@ -232,24 +234,33 @@ Subscribe to real-time instance events via Server-Sent Events.
 
 **Endpoint**: `GET /instances/events`
 
-**Response**: `200 OK` (streaming)
+The response depends on the `Accept` header:
 
-**Content-Type**: `text/event-stream`
+- `Accept: text/event-stream`: `200 OK`, streaming (`Content-Type: text/event-stream`)
+- `Accept: application/json`: `200 OK`, a JSON array containing all events (no streaming)
+
+**Streaming Response** (`text/event-stream`):
 
 **Event Format**:
 
 ```
 data:{"instance":"abc123","version":0,"type":"REGISTERED","timestamp":"2026-02-07T10:00:00Z","registration":{...}}
 
-data:{"instance":"abc123","version":1,"type":"ENDPOINTS_DETECTED","timestamp":"2026-02-07T10:00:05Z","endpoints":[...]}
+data:{"instance":"abc123","version":1,"type":"STATUS_CHANGED","timestamp":"2026-02-07T10:00:05Z","statusInfo":{"status":"UP"}}
 
-data:{"instance":"abc123","version":2,"type":"STATUS_CHANGED","timestamp":"2026-02-07T10:00:10Z","statusInfo":{"status":"UP"}}
+data:{"instance":"abc123","version":2,"type":"ENDPOINTS_DETECTED","timestamp":"2026-02-07T10:00:06Z","endpoints":[...]}
 ```
 
 **Example**:
 
 ```bash
-curl -N http://localhost:8080/instances/events
+curl -N -H "Accept: text/event-stream" http://localhost:8080/instances/events
+```
+
+**Example (JSON array of all events)**:
+
+```bash
+curl -H "Accept: application/json" http://localhost:8080/instances/events
 ```
 
 **JavaScript Client**:
@@ -267,22 +278,23 @@ eventSource.onmessage = (event) => {
 
 ---
 
-### Instance Event Stream (Single Instance)
+### Instance Stream (Single Instance)
 
-Subscribe to events for a specific instance.
+Subscribe to updates of a specific instance.
 
-**Endpoint**: `GET /instances/{id}/events`
+**Endpoint**: `GET /instances/{id}` with `Accept: text/event-stream`
 
 **Parameters**:
 
 - `id` (path): Instance ID
 
-**Response**: Same as `/instances/events`, but filtered to single instance.
+**Response**: Server-Sent Events stream. Each event contains the current `Instance` object, emitted whenever an event
+for this instance occurs.
 
 **Example**:
 
 ```bash
-curl -N http://localhost:8080/instances/abc123def456/events
+curl -N -H "Accept: text/event-stream" http://localhost:8080/instances/abc123def456
 ```
 
 ---
@@ -324,7 +336,7 @@ Get all applications (grouped instances).
 **Example**:
 
 ```bash
-curl http://localhost:8080/applications
+curl -H 'Accept: application/json' http://localhost:8080/applications
 ```
 
 ---
@@ -355,16 +367,16 @@ Get details of a specific application.
 **Example**:
 
 ```bash
-curl http://localhost:8080/applications/my-service
+curl -H 'Accept: application/json' http://localhost:8080/applications/my-service
 ```
 
 ---
 
 ### Application Event Stream
 
-Subscribe to application-level events.
+Subscribe to application-level updates.
 
-**Endpoint**: `GET /applications/events`
+**Endpoint**: `GET /applications` with `Accept: text/event-stream`
 
 **Response**: `200 OK` (streaming)
 
@@ -373,7 +385,7 @@ Subscribe to application-level events.
 **Example**:
 
 ```bash
-curl -N http://localhost:8080/applications/events
+curl -N -H "Accept: text/event-stream" http://localhost:8080/applications
 ```
 
 ---
@@ -406,7 +418,7 @@ Deregister all instances of an application.
 
 - `name` (path): Application name
 
-**Response**: `204 No Content`
+**Response**: `204 No Content`, or `404 Not Found` if the application doesn't exist.
 
 **Example**:
 
@@ -461,7 +473,7 @@ curl http://localhost:8080/instances/abc123/actuator/loggers
 | `/actuator/env`            | Environment properties |
 | `/actuator/loggers`        | Logger configuration   |
 | `/actuator/loggers/{name}` | Specific logger        |
-| `/actuator/httptrace`      | HTTP trace             |
+| `/actuator/httpexchanges`  | HTTP exchanges         |
 | `/actuator/threaddump`     | Thread dump            |
 | `/actuator/heapdump`       | Heap dump (binary)     |
 | `/actuator/jolokia`        | JMX via Jolokia        |
@@ -492,7 +504,7 @@ curl -X POST http://localhost:8080/instances/abc123/actuator/loggers/com.example
 
 ### Restart Instance
 
-Restart a Spring Boot application (requires `spring-boot-starter-actuator` with restart endpoint).
+Restart a Spring Boot application (requires `spring-cloud-context` on the client and `management.endpoint.restart.enabled=true`).
 
 **Endpoint**: `POST /instances/{id}/actuator/restart`
 
@@ -512,7 +524,9 @@ This will restart the application. Ensure the restart endpoint is properly secur
 
 ### Shutdown Instance
 
-Gracefully shutdown a Spring Boot application.
+Gracefully shutdown a Spring Boot application. The shutdown endpoint must be exposed and its access enabled, because
+Spring Boot 4 defaults to no access: set `management.endpoint.shutdown.access=unrestricted` (or
+`management.endpoint.shutdown.enabled=true`) on the client.
 
 **Endpoint**: `POST /instances/{id}/actuator/shutdown`
 
@@ -541,56 +555,21 @@ production.
 
 ### 400 Bad Request
 
-Invalid request body or parameters.
-
-```json
-{
-  "error": "Bad Request",
-  "message": "Invalid registration data",
-  "status": 400
-}
-```
+Invalid request body or parameters. Spring Boot Admin defines no custom error body; the response is the standard Spring
+Boot error response.
 
 ### 404 Not Found
 
-Instance or application not found.
-
-```json
-{
-  "error": "Not Found",
-  "message": "Instance not found: abc123",
-  "status": 404
-}
-```
+Instance or application not found. The response has an empty body.
 
 ### 500 Internal Server Error
 
-Server error.
-
-```json
-{
-  "error": "Internal Server Error",
-  "message": "Failed to register instance",
-  "status": 500
-}
-```
+Server error. The response is the standard Spring Boot error response.
 
 ## CORS Support
 
-Cross-Origin Resource Sharing (CORS) configuration:
-
-```yaml
-spring:
-  boot:
-    admin:
-      cors:
-        allowed-origins: "http://localhost:3000"
-        allowed-methods: "GET,POST,DELETE"
-        allowed-headers: "*"
-        exposed-headers: "Location"
-        allow-credentials: true
-        max-age: 3600
-```
+Spring Boot Admin has no dedicated CORS properties. Configure CORS with a standard Spring `CorsConfigurationSource`
+or `WebMvcConfigurer` bean (see the [FAQ](/faq)).
 
 ## Rate Limiting
 
@@ -617,9 +596,8 @@ Not supported. Use Server-Sent Events (SSE) for real-time updates.
 RestTemplate restTemplate = new RestTemplate();
 
 // Register instance
-Registration registration = Registration.create("my-service")
+Registration registration = Registration.create("my-service", "http://localhost:8081/actuator/health")
 		.managementUrl("http://localhost:8081/actuator")
-		.healthUrl("http://localhost:8081/actuator/health")
 		.serviceUrl("http://localhost:8081")
 		.build();
 

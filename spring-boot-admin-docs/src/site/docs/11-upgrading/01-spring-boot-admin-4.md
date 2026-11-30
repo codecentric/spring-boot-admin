@@ -12,7 +12,7 @@ Admin 3.x to 4.x.
 
 Before upgrading to Spring Boot Admin 4, ensure your application meets these requirements:
 
-- **Spring Boot 4.0+** - Spring Boot Admin 4 requires Spring Boot 4.0 or higher
+- **Spring Boot 4.x** - Spring Boot Admin 4.x.y requires Spring Boot 4.x with the same minor version (for example, Spring Boot Admin 4.1.x requires Spring Boot 4.1.x)
 - **Java 17+** - Minimum Java version is 17
 - **Review dependencies** - Check that all third-party dependencies are compatible with Spring Boot 4
 
@@ -120,10 +120,10 @@ No changes required - the server continues using `WebClient` for instance commun
 ```java
 // Server-side customization (unchanged)
 @Bean
-public InstanceWebClient instanceWebClient(WebClient.Builder builder) {
-    return InstanceWebClient.builder(builder)
-        .connectTimeout(Duration.ofSeconds(5))
-        .build();
+public InstanceWebClientCustomizer instanceWebClientCustomizer() {
+    return (builder) -> builder.webClient(WebClient.builder()
+        .clientConnector(new ReactorClientHttpConnector(HttpClient.create()
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000))));
 }
 ```
 
@@ -134,12 +134,12 @@ public InstanceWebClient instanceWebClient(WebClient.Builder builder) {
 
 ---
 
-### 3. Property Rename: `prefer-ip` Removed
+### 3. Property Rename: `prefer-ip` Deprecated
 
 **What Changed:**
 
-The property `spring.boot.admin.client.instance.prefer-ip` has been removed in favor of the more flexible
-`spring.boot.admin.client.instance.service-host-type`.
+The property `spring.boot.admin.client.instance.prefer-ip` is deprecated in favor of the more flexible
+`spring.boot.admin.client.instance.service-host-type`. It is still read, but will be removed in a future release.
 
 **Migration:**
 
@@ -174,23 +174,43 @@ spring:
 **Action Required:**
 
 - Search your configuration files for `prefer-ip`
-- Replace with `service-host-type: IP` (if `prefer-ip: true`) or `service-host-type: CANONICAL_HOST_NAME` (if `prefer-ip: false`)
+- Replace (the deprecated property still works) with `service-host-type: IP` (if `prefer-ip: true`) or `service-host-type: CANONICAL_HOST_NAME` (if `prefer-ip: false`)
 
 ### 4. Jolokia Compatibility
 
 **What Changed:**
 
-Spring Boot Admin 4 manages the Jolokia Spring Boot integration **`org.jolokia:jolokia-support-springboot` 2.5.x**, which supports Spring Boot 4.
+Spring Boot Admin 4 manages the Jolokia Spring Boot integration **`org.jolokia:jolokia-support-springboot` 2.6.x**, which supports Spring Boot 4.
 
 **Action Required:**
 
-- Jolokia 2.5.x is compatible with Spring Boot 4 and Spring Boot Admin 4.
+- Jolokia 2.6.x is compatible with Spring Boot 4 and Spring Boot Admin 4.
 - If you use **JMX-Bean Management**, you must add the appropriate Jolokia Spring Boot support dependency to each
   client application, matching the client's Spring Boot major version (for example, `jolokia-support-springboot`
   for Spring Boot 4+ clients and `jolokia-support-springboot3` for Spring Boot 3.x clients). For Spring Boot 2.x
   applications managed by Spring Boot Admin 2 or 3, use `jolokia-core` as described in the corresponding SBA
   version documentation. See the [JMX-Bean Management](../03-client/10-client-features.md#jmx-bean-management)
   section for the exact dependency coordinates per Spring Boot version.
+
+### 5. Jackson 3
+
+**What Changed:**
+
+Spring Boot 4 uses Jackson 3 (`tools.jackson`) by default, and the Spring Boot Admin Server builds on it. The
+server's Jackson module (`AdminServerModule`) is a `tools.jackson.databind.module.SimpleModule` and is registered as a
+bean in the server's web configuration. Its custom serializers, deserializers and mixins are written against
+`tools.jackson.databind`. Note that the Jackson annotations (`com.fasterxml.jackson.annotation`) keep their package.
+
+**Action Required:**
+
+If you use a custom Jackson 2 `ObjectMapper` or Jackson 2 modules together with Spring Boot Admin types, migrate them
+to Jackson 3 (`tools.jackson`). To use the Admin Server module with your own mapper, add it to a `JsonMapper` builder:
+
+```java
+JsonMapper.Builder builder = JsonMapper.builder();
+builder.addModule(new AdminServerModule(metadataKeysToSanitize));
+JsonMapper mapper = builder.build();
+```
 
 ---
 
@@ -204,8 +224,8 @@ Update your `pom.xml`:
 
 ```xml
 <properties>
-    <spring-boot.version>4.0.0</spring-boot.version>
-    <spring-boot-admin.version>4.0.0</spring-boot-admin.version>
+    <spring-boot.version>4.1.2</spring-boot.version>
+    <spring-boot-admin.version>4.1.4</spring-boot-admin.version>
 </properties>
 
 <dependencies>
@@ -227,7 +247,7 @@ Update your `pom.xml`:
 
 ### Step 2: Update Configuration
 
-1. **Replace `prefer-ip` property:**
+1. **Replace deprecated `prefer-ip` property:**
 
 ```bash
 # Find and replace in all configuration files
@@ -301,10 +321,10 @@ If you encounter issues during the upgrade:
 
 **Key Changes:**
 
-- ✅ Update to Spring Boot 4.0+
+- ✅ Update to Spring Boot 4.x (same minor as Spring Boot Admin)
 - ✅ Replace `org.springframework.lang.Nullable` with `org.jspecify.annotations.Nullable`
 - ✅ Migrate client from `WebClient` to `RestClient`
-- ✅ Change `prefer-ip` to `service-host-type`
+- ✅ Replace deprecated `prefer-ip` with `service-host-type`
 
 Most applications can upgrade with minimal code changes, primarily focused on configuration updates and dependency
 management.

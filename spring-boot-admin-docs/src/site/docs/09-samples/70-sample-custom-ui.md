@@ -27,7 +27,8 @@ add custom views, menu items, and instance-specific endpoints to the Admin UI.
 
 ## Prerequisites
 
-- Java 17+, Maven 3.6+
+- Java 17+, Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
 - Node.js and npm (for building UI)
 
 ## Project Structure
@@ -170,7 +171,7 @@ export default {
 
 - Access to `SBA.useApplicationStore()` for application data
 - Global SBA components (`sba-panel`, `sba-status`, `sba-tag`)
-- Reactive data from Vuex store
+- Reactive data from the application store (`useApplicationStore()`, a ref-based composable)
 - Tailwind CSS classes for styling
 
 ## Available SBA Components
@@ -180,11 +181,11 @@ Global components you can use without importing:
 - `<sba-panel>` - Card/panel container
 - `<sba-status>` - Status indicator (UP/DOWN/etc.)
 - `<sba-tag>` - Tag display
-- `<sba-icon>` - Icon component
+- `<font-awesome-icon>` - Icon component (Font Awesome)
 - `<sba-button>` - Button component
 - `<sba-input>` - Input field
-- `<sba-toggle>` - Toggle switch
-- `<sba-instance-selector>` - Instance dropdown
+- `<sba-select>` - Select dropdown
+- `<sba-checkbox>` - Checkbox
 - Many more in `spring-boot-admin-server-ui` module
 
 ## Available Stores and APIs
@@ -200,21 +201,17 @@ const { applications } = SBA.useApplicationStore();
 
 ### Instance API
 
-```javascript
-const instance = await SBA.getInstanceById(instanceId);
-const health = await instance.fetchHealth();
-const metrics = await instance.fetchMetrics();
-const info = await instance.fetchInfo();
-```
-
-### Event Bus
+Instances are obtained from the application store:
 
 ```javascript
-SBA.eventBus.on('event-name', (data) => {
-  // Handle event
-});
+const { applications } = SBA.useApplicationStore();
+const instance = applications.value
+  .flatMap((application) => application.instances)
+  .find((i) => i.id === instanceId);
 
-SBA.eventBus.emit('custom-event', { foo: 'bar' });
+const health = (await instance.fetchHealth()).data;
+const metrics = (await instance.fetchMetrics()).data;
+const info = (await instance.fetchInfo()).data;
 ```
 
 ## File Structure
@@ -227,7 +224,8 @@ spring-boot-admin-sample-custom-ui/
 │   ├── custom-subitem.vue    # Submenu component
 │   ├── custom-endpoint.vue   # Instance endpoint component
 │   ├── handle.vue            # Navigation handle component
-│   └── custom.css            # Custom styles
+│   ├── custom.css            # Custom styles
+│   └── routes.txt            # Routes registered by the extension (read by vite.config.js and the server)
 ├── package.json
 ├── vite.config.js
 └── pom.xml
@@ -239,11 +237,23 @@ spring-boot-admin-sample-custom-ui/
 
 ```json
 {
+  "name": "spring-boot-admin-sample-custom-ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "build": "vite build"
+    "build": "vite build",
+    "build:dev": "NODE_ENV=development vite build --emptyOutDir --sourcemap --mode development",
+    "build:watch": "NODE_ENV=development vite build --emptyOutDir --watch --sourcemap --mode development",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "vue": "^3.x"
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "vite": "8.4.0",
+    "vite-plugin-static-copy": "^3.0.0"
   }
 }
 ```
@@ -251,26 +261,52 @@ spring-boot-admin-sample-custom-ui/
 ### vite.config.js
 
 ```javascript
-export default {
+import vue from "@vitejs/plugin-vue";
+import path from "path";
+import { defineConfig } from "vite";
+import { viteStaticCopy } from "vite-plugin-static-copy";
+
+export default defineConfig({
+  plugins: [
+    vue(),
+    viteStaticCopy({
+      targets: [
+        {
+          src: "src/routes.txt",
+          dest: "./",
+        },
+      ],
+    }),
+  ],
   build: {
+    target: "es2015",
+    sourcemap: true,
+    minify: false,
+    outDir: "target/dist",
     lib: {
-      entry: 'src/index.js',
-      formats: ['es'],
-      fileName: 'index'
+      entry: path.resolve(__dirname, "src/index.js"),
+      name: "CustomUi",
+      formats: ["umd"],
+      fileName: () => "custom-ui.js",
+    },
+    define: {
+      __VUE_PROD_DEVTOOLS__: process.env.NODE_ENV === "development",
     },
     rollupOptions: {
-      external: ['vue'],  // Vue provided by SBA
+      external: ["vue"],
       output: {
         globals: {
-          vue: 'Vue'
-        }
-      }
-    }
-  }
-}
+          vue: "Vue",
+        },
+      },
+    },
+  },
+});
 ```
 
 ### pom.xml (Maven Integration)
+
+Excerpt; `node.version` and `npm.version` are defined in the parent POM.
 
 ```xml
 <plugin>
@@ -282,6 +318,19 @@ export default {
             <goals>
                 <goal>install-node-and-npm</goal>
             </goals>
+            <configuration>
+                <npmVersion>${npm.version}</npmVersion>
+                <nodeVersion>${node.version}</nodeVersion>
+            </configuration>
+        </execution>
+        <execution>
+            <id>npm-install</id>
+            <goals>
+                <goal>npm</goal>
+            </goals>
+            <configuration>
+                <arguments>ci --prefer-offline --no-progress --no-audit --silent</arguments>
+            </configuration>
         </execution>
         <execution>
             <id>npm-build</id>
@@ -290,6 +339,9 @@ export default {
             </goals>
             <configuration>
                 <arguments>run build</arguments>
+                <environmentVariables>
+                    <PROJECT_VERSION>${project.version}</PROJECT_VERSION>
+                </environmentVariables>
             </configuration>
         </execution>
     </executions>
@@ -406,8 +458,8 @@ export default {
     return { cpuUsage: 0 };
   },
   async mounted() {
-    const metrics = await this.instance.fetchMetrics();
-    this.cpuUsage = metrics['process.cpu.usage'] * 100;
+    const response = await this.instance.fetchMetric('process.cpu.usage', {});
+    this.cpuUsage = response.data.measurements[0].value * 100;
   }
 }
 </script>
@@ -422,7 +474,7 @@ export default {
 
 ## Next Steps
 
-- [UI Customization Guide](../06-customization/ui/)
+- [UI Customization Guide](../06-customization/)
 - [Servlet Sample](./10-sample-servlet.md) (uses this extension)
 
 ## See Also

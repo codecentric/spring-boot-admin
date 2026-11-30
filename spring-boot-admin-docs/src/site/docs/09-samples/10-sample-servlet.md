@@ -20,20 +20,20 @@ self-monitoring.
 - Traditional servlet-based deployment (Spring MVC)
 - Spring Security integration with form login
 - Self-monitoring using Admin Client
-- Mail notifications configured
+- Notification filtering and reminders (`FilteringNotifier`, `RemindingNotifier`)
 - Custom UI extensions included
 - Custom notifier implementation
 - HTTP exchange tracking
 - Audit event logging
-- Session persistence with JDBC
 - Custom actuator endpoint
 - JMX support via Jolokia
 
 ## Prerequisites
 
 - Java 17 or higher
-- Maven 3.6+
-- Optional: Mail server for notifications
+- Maven 3.9+
+- Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](./index.md#build-all-samples))
+- Optional: Mail server (`spring.mail.host` must be configured to use the `MailNotifier`)
 
 ## Running the Sample
 
@@ -41,16 +41,20 @@ self-monitoring.
 
 ```bash
 cd spring-boot-admin-samples/spring-boot-admin-sample-servlet
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure
 ```
 
 Access the application at: `http://localhost:8080`
+
+The sample has no default profile; use `insecure` (no login) or `secure` (see below).
 
 ### With Security Enabled
 
 ```bash
 mvn spring-boot:run -Dspring-boot.run.profiles=secure
 ```
+
+Credentials are defined in `application-secure.yml`.
 
 **Login Credentials**:
 
@@ -60,8 +64,13 @@ mvn spring-boot:run -Dspring-boot.run.profiles=secure
 ### Change Port
 
 ```bash
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
+
+The sample has no default profile, so select `insecure` (or `secure`). `spring.boot.admin.client.url` is hard-coded to
+`http://localhost:8080` in `application.yml` (as are the URIs of the static `SBA` instance), so it must be changed as
+well for the application to register itself on the new port.
 
 ## Project Structure
 
@@ -123,7 +132,7 @@ Key dependencies from `pom.xml`:
 @EnableCaching
 public class SpringBootAdminServletApplication {
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         SpringApplication app = new SpringApplication(
             SpringBootAdminServletApplication.class
         );
@@ -207,7 +216,7 @@ logging:
 
 ### Static Instance Configuration
 
-The sample includes multiple static instances with creative names:
+The sample registers itself as a static instance named `SBA`:
 
 ```yaml
 spring:
@@ -216,17 +225,12 @@ spring:
       client:
         simple:
           instances:
-            "Captain Debugbeard":
+            SBA:
               - uri: http://localhost:8080
                 metadata:
                   management.context-path: /actuator
-                  group: Pirates of the Caribbean Bean
-
-            "Stack Overflow Sorcerer":
-              - uri: http://localhost:8080
-                metadata:
-                  management.context-path: /actuator
-                  group: Wizarding World
+                  service-url: http://localhost:8080
+                  service-path: /
 ```
 
 ## Security Configuration
@@ -235,10 +239,18 @@ spring:
 
 ```java title="SecuritySecureConfig.java"
 @Profile("secure")
-@Configuration
+@Configuration(proxyBeanMethods = false)
 public class SecuritySecureConfig {
 
     private final AdminServerProperties adminServer;
+
+    private final SecurityProperties security;
+
+    public SecuritySecureConfig(AdminServerProperties adminServer,
+            SecurityProperties security) {
+        this.adminServer = adminServer;
+        this.security = security;
+    }
 
     @Bean
     protected SecurityFilterChain filterChain(HttpSecurity http)
@@ -246,34 +258,45 @@ public class SecuritySecureConfig {
         SavedRequestAwareAuthenticationSuccessHandler successHandler =
             new SavedRequestAwareAuthenticationSuccessHandler();
         successHandler.setTargetUrlParameter("redirectTo");
-        successHandler.setDefaultTargetUrl(adminServer.path("/"));
+        successHandler.setDefaultTargetUrl(this.adminServer.path("/"));
 
         http.authorizeHttpRequests((authorizeRequests) -> authorizeRequests
-            .requestMatchers(adminServer.path("/assets/**"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/assets/**")))
                 .permitAll()  // Allow static resources
-            .requestMatchers(adminServer.path("/actuator/info"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/actuator/info")))
                 .permitAll()
-            .requestMatchers(adminServer.path("/actuator/health"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/actuator/health")))
                 .permitAll()
-            .requestMatchers(adminServer.path("/login"))
+            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .matcher(this.adminServer.path("/login")))
                 .permitAll()
+            .dispatcherTypeMatchers(DispatcherType.ASYNC)
+                .permitAll()  // https://github.com/spring-projects/spring-security/issues/11027
             .anyRequest()
                 .authenticated())
             .formLogin((formLogin) -> formLogin
-                .loginPage(adminServer.path("/login"))
+                .loginPage(this.adminServer.path("/login"))
                 .successHandler(successHandler))
             .logout((logout) -> logout
-                .logoutUrl(adminServer.path("/logout")))
+                .logoutUrl(this.adminServer.path("/logout")))
             .httpBasic(Customizer.withDefaults());
 
         // CSRF Configuration
-        http.csrf((csrf) -> csrf
-            .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-            .ignoringRequestMatchers(
-                adminServer.path("/instances"),      // Instance registration
-                adminServer.path("/instances/*"),    // Instance deregistration
-                adminServer.path("/actuator/**")     // Actuator endpoints
-            ));
+        http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+            .csrf((csrf) -> csrf
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers(
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(POST, this.adminServer.path("/instances")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(DELETE, this.adminServer.path("/instances/*")),
+                    PathPatternRequestMatcher.withDefaults()
+                        .matcher(this.adminServer.path("/actuator/**"))
+                ));
 
         http.rememberMe((rememberMe) -> rememberMe
             .key(UUID.randomUUID().toString())
@@ -303,7 +326,8 @@ public class SecuritySecureConfig {
 
 1. Form-based login with custom page
 2. HTTP Basic authentication support
-3. CSRF protection with token repository
+3. CSRF protection with cookie token repository and `CustomCsrfFilter` (see
+   [Securing Spring Boot Admin Server](/docs/server/security) for the filter's source)
 4. Remember-me functionality (14 days)
 5. Static resources publicly accessible
 6. Health/info endpoints publicly accessible
@@ -344,22 +368,31 @@ public class CustomNotifier extends AbstractEventNotifier {
 ### Notifier Configuration
 
 ```java title="NotifierConfig.java"
-@Configuration
+@Configuration(proxyBeanMethods = false)
 public class NotifierConfig {
+
+    private final InstanceRepository repository;
+
+    private final ObjectProvider<List<Notifier>> otherNotifiers;
+
+    public NotifierConfig(InstanceRepository repository, ObjectProvider<List<Notifier>> otherNotifiers) {
+        this.repository = repository;
+        this.otherNotifiers = otherNotifiers;
+    }
 
     @Bean
     public FilteringNotifier filteringNotifier() {
         CompositeNotifier delegate = new CompositeNotifier(
-            otherNotifiers.getIfAvailable(Collections::emptyList)
+            this.otherNotifiers.getIfAvailable(Collections::emptyList)
         );
-        return new FilteringNotifier(delegate, repository);
+        return new FilteringNotifier(delegate, this.repository);
     }
 
     @Primary
     @Bean(initMethod = "start", destroyMethod = "stop")
-    public RemindingNotifier remindingNotifier() {
+    public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier) {
         RemindingNotifier notifier = new RemindingNotifier(
-            filteringNotifier(), repository
+            filteringNotifier, this.repository
         );
         notifier.setReminderPeriod(Duration.ofMinutes(10));
         notifier.setCheckReminderInterval(Duration.ofSeconds(10));
@@ -379,7 +412,10 @@ public class NotifierConfig {
 
 ### External Views
 
-The sample demonstrates various external view configurations:
+`application.yml` of the sample contains several YAML documents, each setting `spring.boot.admin.ui.external-views`.
+They exist as tagged snippets for the reference documentation (simple link, dropdown, dropdown that is also a link).
+Spring Boot does not merge lists across property sources: the document that is loaded last wins and replaces the whole
+list. The effective configuration therefore is:
 
 ```yaml
 spring:
@@ -387,26 +423,22 @@ spring:
     admin:
       ui:
         external-views:
-          # Simple link
-          - label: "🚀"
-            url: "https://codecentric.de"
-            order: 2000
-
-          # Dropdown with links
-          - label: Resources
+          - label: Link w children
+            url: https://codecentric.de
             children:
               - label: "📖 Docs"
-                url: https://codecentric.github.io/spring-boot-admin/
+                url: https://codecentric.github.io/spring-boot-admin/current/
               - label: "📦 Maven"
-                url: https://search.maven.org/...
+                url: https://search.maven.org/search?q=g:de.codecentric%20AND%20a:spring-boot-admin-starter-server
               - label: "🐙 GitHub"
                 url: https://github.com/codecentric/spring-boot-admin
-
-          # Iframe view
           - label: "🎅 Is it christmas"
             url: https://isitchristmas.com
             iframe: true
 ```
+
+The other variants (the `🚀` simple link with `order: 2000` and a dropdown without its own `url`) are overridden in the
+sample. To try them, move them into a separate profile or replace the last document.
 
 ### View Settings
 
@@ -420,33 +452,13 @@ spring:
             enabled: false
 ```
 
-## Session Management
-
-The sample uses JDBC-based session persistence:
-
-```java
-@Bean
-public EmbeddedDatabase dataSource() {
-    return new EmbeddedDatabaseBuilder()
-        .setType(EmbeddedDatabaseType.HSQL)
-        .addScript("org/springframework/session/jdbc/schema-hsqldb.sql")
-        .build();
-}
-```
-
-**Benefits**:
-
-- Session persistence across restarts
-- Support for clustered deployments
-- Built-in session cleanup
-
 ## Testing the Sample
 
 ### Access the UI
 
 1. Start the application
 2. Navigate to `http://localhost:8080`
-3. Login (if secure profile is active)
+3. Login (if `secure` profile is active)
 4. View the registered instances
 
 ### Test Self-Monitoring
@@ -475,9 +487,10 @@ All requests to instances include the custom header `X-CUSTOM: My Custom Value`.
 
 Click the external view links in the navigation:
 
-- Rocket emoji (🚀) - Opens codecentric.de
-- Resources dropdown - Multiple documentation links
-- "Is it christmas" - Iframe view
+- "Link w children" - Clicking the label opens codecentric.de; the dropdown lists Docs, Maven and GitHub links
+- "🎅 Is it christmas" - Iframe view
+
+The `🚀` link is not shown, because its document is overridden by the later `external-views` list (see above).
 
 ## Build and Deploy
 
@@ -510,7 +523,6 @@ When deploying, consider:
 2. **Mail Server**: Configure SMTP for real notifications
 3. **Security**: Use external user store (LDAP/OAuth2)
 4. **HTTPS**: Enable TLS/SSL
-5. **Session Store**: Use Redis or external database
 
 Example deployment configuration:
 
@@ -598,8 +610,9 @@ spring:
 ### Port Already in Use
 
 ```bash
-# Change port
-SERVER_PORT=9090 mvn spring-boot:run
+# Change port (also point the client at the new port)
+mvn spring-boot:run -Dspring-boot.run.profiles=insecure \
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
 
 ### Security Issues
@@ -637,7 +650,7 @@ This sample demonstrates:
 
 ✅ **Complete Deployment Setup**
 
-- Security, session management, notifications
+- Security, notifications
 
 ✅ **Self-Monitoring Pattern**
 
@@ -664,5 +677,5 @@ This sample demonstrates:
 
 - [Server Configuration](../02-server/01-server.mdx)
 - [Client Registration](../03-client/20-registration.md)
-- [UI Customization](../06-customization/ui/)
+- [UI Customization](../06-customization/)
 - [Spring Security Integration](../05-security/10-server-authentication.md)

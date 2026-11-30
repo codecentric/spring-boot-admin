@@ -151,7 +151,25 @@ instead add the standalone `spring-boot-admin-server-mcp` module:
 
 :::
 
-### 2. Enable MCP in your configuration
+### 2. Enable the Admin Server
+
+The Spring Boot Admin server auto-configuration is only active with `@EnableAdminServer`. Without it, no
+`InstanceRepository` bean exists and the MCP tools cannot start:
+
+```java title="MyAdminServerApplication.java"
+
+@SpringBootApplication
+@EnableAdminServer
+public class MyAdminServerApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(MyAdminServerApplication.class, args);
+	}
+
+}
+```
+
+### 3. Enable MCP in your configuration
 
 ```yaml title="application.yml"
 spring:
@@ -162,10 +180,14 @@ spring:
 ```
 
 :::note
-`spring.boot.admin.mcp.enabled` defaults to `false`. Existing deployments are unaffected until you opt in.
+`spring.boot.admin.mcp.enabled` defaults to `false` and only controls the Spring Boot Admin tools (and the actuator
+client behind them). The MCP module depends on `spring-ai-starter-mcp-server-webflux`, and Spring AI's
+`spring.ai.mcp.server.enabled` defaults to `true`. Adding the module therefore exposes the `/mcp` endpoint even when
+`spring.boot.admin.mcp.enabled=false`, just without any tools. To switch the MCP server off completely, also set
+`spring.ai.mcp.server.enabled=false` or remove the dependency.
 :::
 
-### 3. Connect your AI assistant
+### 4. Connect your AI assistant
 
 Once the server is running, point your AI tool at the MCP endpoint:
 
@@ -216,12 +238,16 @@ Add to your Claude Desktop configuration file:
 - **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 
+`claude_desktop_config.json` only supports local (stdio) servers. To reach the remote `/mcp` endpoint, either add it as
+a custom connector in Claude Desktop (**Settings → Connectors**), or bridge it with the third-party
+[`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package (requires Node.js):
+
 ```json title="claude_desktop_config.json"
 {
   "mcpServers": {
     "spring-boot-admin": {
-      "type": "streamableHttp",
-      "url": "http://localhost:8080/mcp"
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8080/mcp"]
     }
   }
 }
@@ -237,7 +263,7 @@ Add to your project or global MCP configuration:
 {
   "mcpServers": {
     "spring-boot-admin": {
-      "type": "streamableHttp",
+      "type": "http",
       "url": "http://localhost:8080/mcp"
     }
   }
@@ -252,8 +278,7 @@ Add to your Cursor MCP settings (`~/.cursor/mcp.json`):
 {
   "mcpServers": {
     "spring-boot-admin": {
-      "url": "http://localhost:8080/mcp",
-      "type": "streamableHttp"
+      "url": "http://localhost:8080/mcp"
     }
   }
 }
@@ -348,7 +373,7 @@ Certain tools require additional setup in the monitored applications:
 | `refresh-configuration`                            | Spring Cloud Context on classpath (`spring-cloud-starter`); `refresh` endpoint exposed                                                             |
 | `list-loggers` / `get-logger` / `set-logger-level` | `loggers` actuator endpoint exposed                                                                                                                |
 | `get-thread-dump`                                  | `threaddump` actuator endpoint exposed                                                                                                             |
-| `get-http-exchanges`                               | `management.httpexchanges.recording.enabled=true`; `httpexchanges` actuator endpoint exposed (Spring Boot 3.x)                                     |
+| `get-http-exchanges`                               | An `HttpExchangeRepository` bean (e.g. `InMemoryHttpExchangeRepository`); `httpexchanges` actuator endpoint exposed |
 | `get-scheduled-tasks`                              | `scheduledtasks` actuator endpoint exposed                                                                                                         |
 | `list-caches`                                      | `caches` actuator endpoint exposed; application must use Spring's cache abstraction                                                                |
 | `list-beans`                                       | `beans` actuator endpoint exposed                                                                                                                  |
@@ -370,28 +395,63 @@ logging:
     name: "logs/my-application.log"
 ```
 
+:::note
+The MCP tools read instances directly from the `InstanceRepository`, so an `InstanceFilter` does **not** hide instances
+from MCP tools.
+:::
+
 ## Security
 
 By default, MCP endpoints are open. For production deployments, restrict access via Spring Security.
 
-The simplest approach is to use the existing Spring Boot Admin security configuration and extend it to protect `/mcp`:
+The MCP starters do not bring Spring Security. Add `spring-boot-starter-security` to the server and register a
+`SecurityWebFilterChain` that protects `/mcp`:
 
 ```java title="SecurityConfiguration.java"
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.web.server.SecurityWebFilterChain;
 
-@Bean
-@Profile("secure")
-public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
-	return http
-			.authorizeExchange((auth) -> auth
-					.pathMatchers("/mcp").authenticated()
-					.anyExchange().authenticated())
-			.httpBasic(Customizer.withDefaults())
-			.csrf(ServerHttpSecurity.CsrfSpec::disable)
-			.build();
+@Configuration(proxyBeanMethods = false)
+@EnableWebFluxSecurity
+public class SecurityConfiguration {
+
+	@Bean
+	public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+		return http
+				.authorizeExchange((auth) -> auth
+						.pathMatchers("/mcp", "/mcp/**").authenticated()
+						.anyExchange().permitAll())
+				.httpBasic(Customizer.withDefaults())
+				.csrf(ServerHttpSecurity.CsrfSpec::disable)
+				.build();
+	}
+
 }
 ```
 
-Then pass credentials in the MCP client configuration:
+This snippet is a standalone configuration and does not extend any existing Spring Boot Admin security setup. It only
+protects `/mcp`; the UI and the registration endpoint stay open. To protect the whole server as well, use
+`.anyExchange().authenticated()` instead, but then clients must authenticate when registering
+(`spring.boot.admin.client.username` / `spring.boot.admin.client.password`) and the UI requires a login form. See
+[Server Authentication](../05-security/10-server-authentication.md) and the [Security](../05-security/index.md)
+overview for a complete setup.
+
+Define the Basic-auth user on the server:
+
+```yaml title="application.yml"
+spring:
+  security:
+    user:
+      name: mcp
+      password: change-me
+```
+
+Then pass credentials in the MCP client configuration. `SBA_BASIC_AUTH` must contain the Base64 encoding of
+`username:password`, for example `export SBA_BASIC_AUTH=$(printf 'mcp:change-me' | base64)`:
 
 ```json title="opencode.json"
 {
@@ -411,7 +471,7 @@ Then pass credentials in the MCP client configuration:
 
 | Property                                      | Default                           | Description                                                                                                                   |
 |-----------------------------------------------|-----------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
-| `spring.boot.admin.mcp.enabled` | `false` | Enable the MCP server integration |
+| `spring.boot.admin.mcp.enabled` | `false` | Register the Spring Boot Admin MCP tools (the `/mcp` endpoint itself is controlled by `spring.ai.mcp.server.enabled`) |
 | `spring.boot.admin.mcp.timeout` | `450ms` | Timeout for actuator calls made by MCP tools |
 | `spring.boot.admin.mcp.thread-dump-timeout` | `10s` | Timeout for `/actuator/threaddump` calls, which can be slower than standard endpoints |
 | `spring.boot.admin.mcp.tools.enabled`         | `true`                            | Global default for all tool categories. When `false`, every category is disabled unless its individual flag explicitly overrides it to `true`. |
@@ -449,9 +509,10 @@ For a read-only monitoring deployment, set `spring.boot.admin.mcp.tools.operatio
 ## Sample Application
 
 A runnable sample combining the Web UI and MCP server is available at
-`spring-boot-admin-samples/spring-boot-admin-sample-mcp`. Start it with:
+`spring-boot-admin-samples/spring-boot-admin-sample-mcp`. Build the project once, then start it with:
 
 ```bash
+./mvnw clean install -DskipTests
 ./mvnw spring-boot:run -pl spring-boot-admin-samples/spring-boot-admin-sample-mcp
 ```
 

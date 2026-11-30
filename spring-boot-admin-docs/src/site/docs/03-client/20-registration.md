@@ -42,7 +42,7 @@ The `DefaultApplicationRegistrator` automatically handles:
 
 - Initial registration on application startup
 - Periodic re-registration (heartbeat)
-- Automatic deregistration on shutdown
+- Automatic deregistration on shutdown (only if enabled, see below)
 - Retry logic for failed registrations
 
 ### Configuration
@@ -55,18 +55,19 @@ spring:
         url: http://localhost:8080  # Admin Server URL
         period: 10000  # Registration interval in milliseconds
         auto-registration: true  # Enable auto-registration
-        auto-deregistration: true  # Enable auto-deregistration on shutdown
+        auto-deregistration: true  # Deregister on shutdown; default: only enabled on a detected cloud platform
 ```
 
 ### Registration Process
 
-1. **Application Startup**: The `RegistrationApplicationListener` triggers registration when `WebServerInitializedEvent`
+1. **Application Startup**: The `RegistrationApplicationListener` triggers registration when `ApplicationReadyEvent`
    is fired
 2. **Create Application**: `ApplicationFactory` creates the registration payload
 3. **HTTP POST**: Client sends POST request to `/instances` endpoint
 4. **Receive ID**: Server responds with an instance ID
 5. **Periodic Heartbeat**: Client re-registers at configured intervals
-6. **Shutdown Hook**: Application deregisters on graceful shutdown
+6. **Shutdown Hook**: If `auto-deregistration` is enabled, the application deregisters on `ContextClosedEvent`.
+   It defaults to `true` only when a cloud platform is detected and to `false` otherwise
 
 ## ApplicationFactory
 
@@ -178,11 +179,12 @@ spring:
     admin:
       client:
         instance:
-          service-host-type: IP  # or CANONICAL
+          service-host-type: IP  # or HOST_NAME, CANONICAL_HOST_NAME (default)
 ```
 
 - **`IP`**: Use the IP address
-- **`CANONICAL`**: Use the canonical hostname
+- **`HOST_NAME`**: Use the host name
+- **`CANONICAL_HOST_NAME`** (default): Use the canonical (fully qualified) host name
 
 ### Custom ApplicationFactory
 
@@ -297,14 +299,15 @@ actuator endpoints are reachable under a different URL.
 
 For Cloud Foundry deployments:
 
-```java
-public class CloudFoundryApplicationFactory implements ApplicationFactory {
-    // Uses CF-specific environment variables:
-    // - vcap.application.application_id
-    // - vcap.application.instance_id
-    // - vcap.application.uris
-}
-```
+`CloudFoundryApplicationFactory` extends `DefaultApplicationFactory` and only overrides the service base URL:
+
+- `spring.boot.admin.client.instance.service-base-url`, if set
+- otherwise the first entry of `vcap.application.uris`, prefixed with `http://`
+- otherwise the default behavior
+
+The `vcap.application.application_id` and `vcap.application.instance_index` values are not used for URLs. If both are
+present, they are added to the registration metadata as `applicationId` and `instanceId` by the
+`CloudFoundryMetadataContributor`.
 
 Automatically activated when Cloud Foundry is detected.
 
@@ -339,23 +342,33 @@ Application app = Application.create("my-application")
     .build();
 ```
 
-## Registration Lifecycle Events
+## Registration Lifecycle
 
-Spring Boot Admin Client fires application events during registration:
+The Spring Boot Admin Client does not publish its own registration events. The `RegistrationApplicationListener`
+registers the application on `ApplicationReadyEvent` and deregisters it on `ContextClosedEvent`.
+
+On the Admin Server, registrations are published as `InstanceEvent`s (e.g. `InstanceRegisteredEvent`,
+`InstanceDeregisteredEvent`). These are not Spring `ApplicationEvent`s, so `@EventListener` does not receive them.
+This is a **server-side** feature: subscribe to the `InstanceEventStore` in the Admin Server application (or implement
+a notifier based on `AbstractEventNotifier#doNotify`). See [Event Types](../10-reference/10-event-types.md) for details.
 
 ```java
 @Component
-public class RegistrationEventListener {
+public class InstanceEventListener {
 
-    @EventListener
-    public void onRegistration(InstanceRegisteredEvent event) {
-        String instanceId = event.getRegistration().getInstanceId();
-        log.info("Registered with instance ID: {}", instanceId);
+    private static final Logger log = LoggerFactory.getLogger(InstanceEventListener.class);
+
+    public InstanceEventListener(InstanceEventStore eventStore) {
+        Flux.from(eventStore).subscribe(this::onEvent);
     }
 
-    @EventListener
-    public void onDeregistration(InstanceDeregisteredEvent event) {
-        log.info("Deregistered instance");
+    private void onEvent(InstanceEvent event) {
+        if (event instanceof InstanceRegisteredEvent) {
+            log.info("Registered instance: {}", event.getInstance());
+        }
+        else if (event instanceof InstanceDeregisteredEvent) {
+            log.info("Deregistered instance: {}", event.getInstance());
+        }
     }
 }
 ```
@@ -368,23 +381,27 @@ Implement custom registration logic:
 @Component
 public class CustomApplicationRegistrator implements ApplicationRegistrator {
 
+    private static final Logger log = LoggerFactory.getLogger(CustomApplicationRegistrator.class);
+
     private final ApplicationFactory applicationFactory;
-    private final RestClient restClient;
+    private final RegistrationClient registrationClient;
     private final String adminUrl;
     private volatile String registeredId;
+
+    public CustomApplicationRegistrator(ApplicationFactory applicationFactory,
+            RegistrationClient registrationClient,
+            ClientProperties client) {
+        this.applicationFactory = applicationFactory;
+        this.registrationClient = registrationClient;
+        this.adminUrl = client.getAdminUrl()[0];
+    }
 
     @Override
     public boolean register() {
         Application application = applicationFactory.createApplication();
 
         try {
-            Map<String, Object> response = restClient.post()
-                .uri(adminUrl + "/instances")
-                .body(application)
-                .retrieve()
-                .body(new ParameterizedTypeReference<Map<String, Object>>() {});
-
-            this.registeredId = (String) response.get("id");
+            this.registeredId = registrationClient.register(adminUrl, application);
             log.info("Registered as: {}", registeredId);
             return true;
         } catch (Exception e) {
@@ -397,10 +414,7 @@ public class CustomApplicationRegistrator implements ApplicationRegistrator {
     public void deregister() {
         if (registeredId != null) {
             try {
-                restClient.delete()
-                    .uri(adminUrl + "/instances/" + registeredId)
-                    .retrieve()
-                    .toBodilessEntity();
+                registrationClient.deregister(adminUrl, registeredId);
                 log.info("Deregistered successfully");
             } catch (Exception e) {
                 log.error("Deregistration failed", e);
@@ -453,7 +467,8 @@ spring:
 1. **Use environment-specific URLs** for service URL in different environments
 2. **Configure appropriate metadata** to help identify instances
 3. **Set reasonable registration periods** - too frequent causes unnecessary load
-4. **Enable auto-deregistration** for clean shutdown
+4. **Enable auto-deregistration** (`spring.boot.admin.client.auto-deregistration=true`) for clean shutdown; it is not
+   enabled by default outside cloud platforms
 5. **Use service discovery** for dynamic environments instead of direct client registration
 6. **Monitor registration logs** to ensure successful registration
 7. **Configure health check paths** correctly for proper monitoring

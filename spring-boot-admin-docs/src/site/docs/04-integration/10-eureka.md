@@ -39,6 +39,8 @@ First, you need a Eureka Server running. Here's a minimal setup:
 
 ### Dependencies
 
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
+
 ```xml title="pom.xml"
 
 <dependency>
@@ -57,7 +59,7 @@ import org.springframework.cloud.netflix.eureka.server.EnableEurekaServer;
 @EnableEurekaServer
 @SpringBootApplication
 public class EurekaServerApplication {
-	static void main(String[] args) {
+	public static void main(String[] args) {
 		SpringApplication.run(EurekaServerApplication.class, args);
 	}
 }
@@ -78,6 +80,8 @@ eureka:
 ## Configuring Spring Boot Admin Server
 
 ### Add Dependencies
+
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
 
 Add Eureka client to your Admin Server:
 
@@ -136,7 +140,7 @@ eureka:
   client:
     registryFetchIntervalSeconds: 5
     serviceUrl:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_SERVICE_URL:http://localhost:8761}/eureka/
 
 management:
   endpoints:
@@ -154,11 +158,21 @@ Applications only need Eureka Client - no Spring Boot Admin Client required!
 
 ### Add Dependencies
 
+Versions are managed by the BOMs described in [Integration](./index.md#dependency-versions).
+
 ```xml title="pom.xml"
 
 <dependency>
     <groupId>org.springframework.cloud</groupId>
     <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
 </dependency>
 ```
 
@@ -172,7 +186,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 @EnableDiscoveryClient
 @SpringBootApplication
 public class Application {
-	static void main(String[] args) {
+	public static void main(String[] args) {
 		SpringApplication.run(Application.class, args);
 	}
 }
@@ -188,7 +202,7 @@ spring:
 eureka:
   client:
     serviceUrl:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_SERVICE_URL:http://localhost:8761}/eureka/
   instance:
     leaseRenewalIntervalInSeconds: 10
     health-check-url-path: /actuator/health
@@ -272,7 +286,9 @@ eureka:
   instance:
     metadata-map:
       service-url: https://my-app.example.com
-      management-url: http://internal-app:9090/actuator
+      management.address: internal-app
+      management.port: 9090
+      management.context-path: /actuator
 ```
 
 ### Prefer IP Address
@@ -283,16 +299,6 @@ Use IP address instead of hostname:
 eureka:
   instance:
     preferIpAddress: true
-```
-
-On the Admin Server:
-
-```yaml title="application.yml"
-spring:
-  boot:
-    admin:
-      discovery:
-        instancePreferIp: true
 ```
 
 ## Filtering Services
@@ -309,11 +315,29 @@ spring:
         ignored-services: eureka,config-server,gateway
 ```
 
+### Filter by Metadata
+
+Only register instances that carry certain metadata, or ignore instances by metadata:
+
+```yaml title="application.yml (Admin Server)"
+spring:
+  boot:
+    admin:
+      discovery:
+        services: my-app*
+        instances-metadata:
+          monitor: "true"
+        ignored-instances-metadata:
+          discoverable: "false"
+```
+
 ### Custom Instance Filter
 
 ```java
-import de.codecentric.boot.admin.server.domain.values.Registration;
+import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.services.InstanceFilter;
+
+import java.util.Locale;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -323,23 +347,23 @@ public class InstanceFilterConfig {
 
 	@Bean
 	public InstanceFilter customInstanceFilter() {
-		return registration -> {
-			String name = registration.getName();
+		return (Instance instance) -> {
+			String name = instance.getRegistration().getName().toLowerCase(Locale.ROOT);
 
-			// Don't monitor infrastructure services
 			if (name.startsWith("eureka") ||
 					name.startsWith("config") ||
 					name.startsWith("gateway")) {
 				return false;
 			}
 
-			// Only monitor services with specific metadata
-			String monitorable = registration.getMetadata().get("monitor");
+			String monitorable = instance.getRegistration().getMetadata().get("monitor");
 			return "true".equals(monitorable);
 		};
 	}
 }
 ```
+
+Eureka registers application names in upper case, so the example lower-cases the name before comparing.
 
 ## Health Check Configuration
 
@@ -418,6 +442,7 @@ services:
     ports:
       - "8081:8081"
     environment:
+      - SERVER_PORT=8081
       - EUREKA_SERVICE_URL=http://eureka:8761
     depends_on:
       - eureka
@@ -449,8 +474,8 @@ Ensure management metadata is set:
 eureka:
   instance:
     metadata-map:
-      management.port: ${management.server.port}
-      management.context-path: ${management.server.base-path}
+      management.port: ${management.server.port:${server.port:8080}}
+      management.context-path: ${management.endpoints.web.base-path:/actuator}
 ```
 
 ### Health Check Failures
@@ -528,16 +553,18 @@ eureka:
    ```java
    @Bean
    public InstanceFilter filter() {
-       return registration -> !registration.getName().startsWith("internal-");
+       return instance -> !instance.getRegistration().getName().toLowerCase(Locale.ROOT).startsWith("internal-");
    }
    ```
 
-7. **Configure Timeouts**: Prevent hanging requests
+7. **Configure Timeouts**: Prevent hanging requests (values in milliseconds, default 180000)
    ```yaml
    eureka:
      client:
-       eureka-server-connect-timeout-seconds: 5
-       eureka-server-read-timeout-seconds: 8
+       timeout:
+         connect-timeout: 5000
+         connect-request-timeout: 5000
+         socket-timeout: 8000
    ```
 
 ## Complete Example

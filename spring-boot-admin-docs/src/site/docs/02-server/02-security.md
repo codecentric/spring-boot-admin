@@ -9,22 +9,63 @@ Since there are several approaches on solving authentication and authorization i
 Boot Admin doesn't ship a default one. By default `spring-boot-admin-server-ui` provides a login page and a logout
 button.
 
+First add Spring Security to your server, as `spring-boot-admin-starter-server` does not bring it:
+
+```xml
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-security</artifactId>
+</dependency>
+```
+
 A Spring Security configuration for your server could look like this:
+
+:::note
+The following configuration is for the servlet stack only. For a WebFlux (reactive) server see the security
+configuration in [Reactive Sample](../09-samples/20-sample-reactive.md) and
+[Server Authentication](../05-security/10-server-authentication.md).
+:::
 
 ```java title="SecuritySecureConfig.java"
 
+import java.io.IOException;
+import java.util.UUID;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.WebUtils;
+
+import de.codecentric.boot.admin.server.config.AdminServerProperties;
 
 @Configuration(proxyBeanMethods = false)
 public class SecuritySecureConfig {
 
 	private final AdminServerProperties adminServer;
 
-	private final SecurityProperties security;
-
-	public SecuritySecureConfig(AdminServerProperties adminServer, SecurityProperties security) {
+	public SecuritySecureConfig(AdminServerProperties adminServer) {
 		this.adminServer = adminServer;
-		this.security = security;
 	}
 
 	@Bean
@@ -38,10 +79,10 @@ public class SecuritySecureConfig {
 								.matcher(this.adminServer.path("/assets/**")))
 						.permitAll() // (1)
 						.requestMatchers(PathPatternRequestMatcher.withDefaults()
-								.matcher(this.adminServer.path("/actuator/info")))
+								.matcher("/actuator/info"))
 						.permitAll()
 						.requestMatchers(PathPatternRequestMatcher.withDefaults()
-								.matcher(this.adminServer.path("/actuator/health")))
+								.matcher("/actuator/health"))
 						.permitAll()
 						.requestMatchers(PathPatternRequestMatcher.withDefaults()
 								.matcher(this.adminServer.path("/login")))
@@ -64,7 +105,7 @@ public class SecuritySecureConfig {
 								PathPatternRequestMatcher.withDefaults()
 										.matcher(HttpMethod.DELETE, this.adminServer.path("/instances/*")), // (6)
 								PathPatternRequestMatcher.withDefaults()
-										.matcher(this.adminServer.path("/actuator/**")) // (7)
+										.matcher("/actuator/**") // (7)
 						));
 
 		http.rememberMe((rememberMe) -> rememberMe.key(UUID.randomUUID().toString()).tokenValiditySeconds(1209600));
@@ -85,6 +126,28 @@ public class SecuritySecureConfig {
 		return new BCryptPasswordEncoder();
 	}
 
+	public static class CustomCsrfFilter extends OncePerRequestFilter {
+
+		public static final String CSRF_COOKIE_NAME = "XSRF-TOKEN";
+
+		@Override
+		protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+				FilterChain filterChain) throws ServletException, IOException {
+			CsrfToken csrf = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+			if (csrf != null) {
+				Cookie cookie = WebUtils.getCookie(request, CSRF_COOKIE_NAME);
+				String token = csrf.getToken();
+				if (cookie == null || token != null && !token.equals(cookie.getValue())) {
+					cookie = new Cookie(CSRF_COOKIE_NAME, token);
+					cookie.setPath("/");
+					response.addCookie(cookie);
+				}
+			}
+			filterChain.doFilter(request, response);
+		}
+
+	}
+
 }
 ```
 
@@ -93,15 +156,22 @@ public class SecuritySecureConfig {
 3. Configures login and logout.
 4. Enables HTTP-Basic support. This is needed for the Spring Boot Admin Client to register.
 5. Enables CSRF-Protection using Cookies
-6. Disables CSRF-Protection for the endpoint the Spring Boot Admin Client uses to (de-)register.
-7. Disables CSRF-Protection for the actuator endpoints.
+6. Disables CSRF-Protection for the endpoint the Spring Boot Admin Client uses to (de-)register. This is needed because clients authenticate with HTTP Basic and don't send a CSRF token.
+7. Disables CSRF-Protection for the actuator endpoints, which are called by non-browser clients as well.
+
+:::warning
+The same filter chain also enables form login, which creates a session (`JSESSIONID`). A browser with a logged-in
+session is therefore still exposed to cross-site requests against the exempted endpoints (e.g. `POST /instances`,
+`DELETE /instances/*`, `POST /actuator/**`). Consider setting `SameSite` on the session cookie, or restrict the
+exemptions further (e.g. only for requests carrying an `Authorization` header).
+:::
 
 In case you use the Spring Boot Admin Client, it needs the credentials for accessing the server:
 
 ```yaml title="application.yml"
 spring.boot.admin.client:
-  username: sba-client
-  password: s3cret
+  username: user
+  password: password
 ```
 
 For a complete sample look
@@ -171,7 +241,7 @@ the properties.
 :::
 
 You can provide a default username and password by setting `spring.boot.admin.instance-auth.default-user-name` and
-`spring.boot.admin.instance-auth.default-user-password`. Optionally you can provide credentials for specific services (
+`spring.boot.admin.instance-auth.default-password`. Optionally you can provide credentials for specific services (
 by name) using the `spring.boot.admin.instance-auth.service-map.*.user-name` pattern, replacing `*` with the service
 name.
 
@@ -216,13 +286,15 @@ Consul does not allow dots (".") in metadata keys, use dashes instead.
 
 ## CSRF on Actuator Endpoints
 
-Some of the actuator endpoints (e.g. `/loggers`) support POST requests. When using Spring Security you need to ignore
-the actuator endpoints for CSRF-Protection as the Spring Boot Admin Server currently lacks support.
+Some of the actuator endpoints (e.g. `/loggers`) support POST requests. Ignoring `/actuator/**` for CSRF protection
+only applies to the Admin Server's own actuator, for example when it is called by tools that do not send a CSRF token.
+The client endpoints that the UI proxies under `/instances/*/actuator/**` are not matched by `/actuator/**` and need no
+exemption: the UI sends the CSRF token from the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header.
 
 ```java title="SecuritySecureConfig.java"
-
-@Bean
-private SecurityFilterChain filterChain(HttpSecurity http) {
-	return http.csrf(c -> c.ignoringRequestMatchers("/actuator/**")).build();
-}
+http.csrf((csrf) -> csrf
+	.ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")));
 ```
+
+Optionally add this to the `csrf` configuration of the `SecurityFilterChain` shown above (and combine it with any other
+`ignoringRequestMatchers` you already use, e.g. for `/instances`).

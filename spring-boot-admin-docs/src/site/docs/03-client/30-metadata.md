@@ -50,11 +50,14 @@ public class CloudFoundryMetadataContributor implements MetadataContributor {
 
     @Override
     public Map<String, String> getMetadata() {
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("applicationId", vcapApplication.getApplicationId());
-        metadata.put("instanceId", vcapApplication.getInstanceId());
-        // Additional CF metadata
-        return metadata;
+        if (StringUtils.hasText(cfApplicationProperties.getApplicationId())
+                && StringUtils.hasText(cfApplicationProperties.getInstanceIndex())) {
+            Map<String, String> map = new HashMap<>();
+            map.put("applicationId", cfApplicationProperties.getApplicationId());
+            map.put("instanceId", cfApplicationProperties.getInstanceIndex());
+            return map;
+        }
+        return Collections.emptyMap();
     }
 }
 ```
@@ -139,9 +142,9 @@ public class CustomMetadataContributor implements MetadataContributor {
     private final BuildProperties buildProperties;
 
     public CustomMetadataContributor(Environment environment,
-                                    @Autowired(required = false) BuildProperties buildProperties) {
+                                    ObjectProvider<BuildProperties> buildProperties) {
         this.environment = environment;
-        this.buildProperties = buildProperties;
+        this.buildProperties = buildProperties.getIfAvailable();
     }
 
     @Override
@@ -225,7 +228,14 @@ spring:
 
 #### Via Info Endpoint
 
+`info.*` properties are only exposed when the env info contributor is enabled (`management.info.env.enabled=true`),
+which is disabled by default.
+
 ```yaml title="application.yml"
+management:
+  info:
+    env:
+      enabled: true
 info:
   tags:
     environment: production
@@ -324,6 +334,12 @@ eureka:
       tags.environment: ${APP_ENV}
 ```
 
+:::note
+`user-name`/`user-password` and `username`/`userpassword` are equivalent to `user.name`/`user.password`. The credentials
+are sent to the server as metadata and are visible to anyone who can read the registry or the metadata. The server only
+masks values of keys matching its sanitize patterns in its API output.
+:::
+
 #### Consul
 
 ```yaml title="application.yml"
@@ -359,6 +375,21 @@ The Admin UI can use the `group` metadata for visual grouping.
 
 ### 4. Custom URLs and Paths
 
+The URLs sent to the Admin Server are controlled by the client's instance properties, not by metadata:
+
+```yaml title="application.yml"
+spring:
+  boot:
+    admin:
+      client:
+        instance:
+          service-base-url: https://my-app.example.com
+          service-path: /api
+          management-base-url: http://internal-app:9090
+```
+
+The only URL-related metadata key evaluated by the server is `service-url`, which overrides the service URL:
+
 ```yaml title="application.yml"
 spring:
   boot:
@@ -366,10 +397,13 @@ spring:
       client:
         instance:
           metadata:
-            management.context-path: /actuator
             service-url: https://my-app.example.com
-            service-path: /api
 ```
+
+:::note
+`management.context-path` is only read by the discovery-based `ServiceInstanceConverter` (see Service Discovery), not for
+instances registered via the SBA Client.
+:::
 
 ### 5. Visibility Control
 
@@ -421,15 +455,18 @@ public class MetadataProcessor {
 
 ### Masked Metadata
 
-The Admin Server masks certain metadata keys by default:
+The Admin Server masks the values of metadata keys matching the regular expressions configured in
+`spring.boot.admin.metadata-keys-to-sanitize` (case-insensitive, matched against the whole key). The defaults are:
 
-- `password`
-- `secret`
-- `key`
-- `token`
-- `credentials`
+- `.*password$`
+- `.*secret$`
+- `.*key$`
+- `.*token$`
+- `.*credentials.*`
+- `.*vcap_services$`
 
-These values are hidden in the UI but still transmitted to the server.
+The masking is applied by the server when serializing its API output; the values are still transmitted to and stored
+by the server. Setting the property replaces the defaults.
 
 ### Secure Transmission
 
