@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/vue';
+import { fireEvent, screen, waitFor } from '@testing-library/vue';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,7 +28,12 @@ const thread = (threadId: number, threadName: string) => ({
   threadId,
   threadName,
   threadState: 'RUNNABLE',
-  stackTrace: [],
+  stackTrace: [] as Array<{
+    className: string;
+    methodName: string;
+    fileName: string;
+    lineNumber: number;
+  }>,
 });
 
 const renderedThreadNames = () =>
@@ -93,6 +98,32 @@ describe('ThreadDump', () => {
     renderComponent();
 
     await waitFor(() => expect(renderedThreadNames()).toEqual(['a', 'c', 'b']));
+  });
+
+  it('shows the latest stack for a worker that stays runnable', async () => {
+    const worker = (methodName: string) => ({
+      ...thread(42, 'worker'),
+      stackTrace: [
+        {
+          className: 'Orders',
+          methodName,
+          fileName: 'Orders.java',
+          lineNumber: 5,
+        },
+      ],
+    });
+    responses = [[worker('read')]];
+    renderComponent();
+    await waitFor(() =>
+      expect(document.querySelector('#thread-42 rect')).toBeTruthy(),
+    );
+    await fireEvent.click(document.querySelector('#thread-42 rect')!);
+    expect(await screen.findByText('Orders.read(Orders.java:5)')).toBeVisible();
+    responses = [[worker('process')]];
+    expect(
+      await screen.findByText('Orders.process(Orders.java:5)'),
+    ).toBeVisible();
+    expect(document.querySelectorAll('#thread-42 rect')).toHaveLength(1);
   });
 
   it('moves terminated threads to the bottom', async () => {
