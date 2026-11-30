@@ -10,6 +10,7 @@ import Application from '@/services/application';
 import Instance, { Registration } from '@/services/instance';
 import NotificationFilter from '@/services/notification-filter';
 import { render } from '@/test-utils';
+import axios from '@/utils/axios';
 import Applications from '@/views/applications/index.vue';
 
 vi.mock('@/composables/useApplicationStore', () => ({
@@ -102,7 +103,9 @@ describe('Applications', () => {
 
     it('when the search matches, the application is shown', async () => {
       const filterInput = screen.getByLabelText('Filter');
+      const createClient = vi.spyOn(axios, 'create');
       await userEvent.type(filterInput, 'sample');
+      expect(createClient).not.toHaveBeenCalled();
 
       await waitFor(() => {
         expect(

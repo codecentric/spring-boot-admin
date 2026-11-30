@@ -342,13 +342,12 @@ const groupNames = computed(() => {
 });
 
 const grouped = computed(() => {
-  const filteredApplications = filterInstances(applications.value);
-
-  const instances = filteredApplications.flatMap(
-    (application: Application) => application.instances,
-  );
-
-  const grouped = groupBy<Instance>(instances, groupingFunction.value);
+  const instances = applications.value.flatMap((app) => app.instances);
+  const query = routerState.q?.toLowerCase();
+  const matches = query
+    ? instances.filter((instance) => instanceMatchesFilter(query, instance))
+    : instances;
+  const grouped = groupBy<Instance>(matches, groupingFunction.value);
 
   const list = transform<Instance[], InstancesListType[]>(
     grouped,
@@ -378,20 +377,6 @@ const refreshApplications = async () => {
 function getApplicationStatus(item: InstancesListType): string {
   return applicationStore.findApplicationByInstanceId(item.instances[0].id)
     ?.status;
-}
-
-function filterInstances(applications: Application[]) {
-  if (!routerState.q) {
-    return applications;
-  }
-
-  return applications
-    .map((application) =>
-      application.filterInstances((i) =>
-        instanceMatchesFilter(routerState.q.toLowerCase(), i),
-      ),
-    )
-    .filter((application) => application.instances.length > 0);
 }
 
 const isGroupedByApplication = computed(() => {
