@@ -86,8 +86,8 @@
               v-text="getLabel(tags)"
             />
             <span
-              v-if="errors[idx]"
-              :title="errors[idx]"
+              v-if="errors.get(tags)"
+              :title="errors.get(tags)"
               class="text-yellow-300 pl-1"
             >
               <font-awesome-icon icon="exclamation-triangle" />
@@ -100,7 +100,7 @@
                 v-for="statistic in statistics"
                 :key="`value-${idx}-${statistic}`"
                 class="flex-1"
-                v-text="getValue(measurements[idx], statistic)"
+                v-text="getValue(measurements.get(tags), statistic)"
               />
               <sba-icon-button
                 :icon="'trash'"
@@ -222,16 +222,15 @@ export default {
   data: () => ({
     description: '',
     baseUnit: undefined,
-    measurements: [],
+    measurements: new WeakMap(),
     statistics: [],
-    errors: [],
+    errors: new WeakMap(),
   }),
   watch: {
     tagSelections(newVal, oldVal) {
       newVal
-        .map((v, i) => [v, i])
-        .filter(([v]) => !oldVal.includes(v))
-        .forEach(([v, i]) => this.fetchMetric(v, i));
+        .filter((tags) => !oldVal.includes(tags))
+        .forEach((tags) => this.fetchMetric(tags));
     },
   },
   methods: {
@@ -279,19 +278,19 @@ export default {
           .join('\n') || this.i18n.t('instances.metrics.no_tags')
       );
     },
-    async fetchMetric(tags, idx) {
+    async fetchMetric(tags) {
       try {
         const response = await this.instance.fetchMetric(this.metricName, tags);
-        this.errors[idx] = null;
-        this.measurements[idx] = response.data.measurements;
-        if (idx === 0) {
+        this.errors.delete(tags);
+        this.measurements.set(tags, response.data.measurements);
+        if (tags === this.tagSelections[0]) {
           this.description = response.data.description;
           this.baseUnit = response.data.baseUnit;
           this.statistics = response.data.measurements.map((m) => m.statistic);
         }
       } catch (error) {
         console.warn(`Fetching metric ${this.metricName} failed:`, error);
-        this.errors[idx] = error;
+        this.errors.set(tags, error);
       }
     },
     fetchAllTags() {
