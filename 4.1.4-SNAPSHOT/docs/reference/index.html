@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Reference Documentation | Spring Boot Admin</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://docs.spring-boot-admin.com/4.1.4-SNAPSHOT/img/social-card.jpg"><meta data-rh="true" name="twitter:image" content="https://docs.spring-boot-admin.com/4.1.4-SNAPSHOT/img/social-card.jpg"><meta data-rh="true" property="og:url" content="https://docs.spring-boot-admin.com/4.1.4-SNAPSHOT/docs/reference/"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Reference Documentation | Spring Boot Admin"><meta data-rh="true" name="description" content="Comprehensive reference material for Spring Boot Admin including event types, REST API, and configuration properties."><meta data-rh="true" property="og:description" content="Comprehensive reference material for Spring Boot Admin including event types, REST API, and configuration properties."><link data-rh="true" rel="icon" href="/4.1.4-SNAPSHOT/img/favicon.png"><link data-rh="true" rel="canonical" href="https://docs.spring-boot-admin.com/4.1.4-SNAPSHOT/docs/reference/"><link data-rh="true" rel="alternate" href="https://docs.spring-boot-admin.com/4.1.4-SNAPSHOT/docs/reference/" hreflang="en"><link data-rh="true" rel="alternate" href="https://docs.spring-boot-admin.com/4.1.4-SNAPSHOT/docs/reference/" hreflang="x-default"><link data-rh="true" rel="preconnect" href="https://GUDRYGX7B3-dsn.algolia.net" crossorigin="anonymous"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Reference","item":"https://docs.spring-boot-admin.com/4.1.4-SNAPSHOT/docs/reference/"}]}</script><link rel="stylesheet" href="/4.1.4-SNAPSHOT/assets/css/styles.cdade387.css">
-<script src="/4.1.4-SNAPSHOT/assets/js/runtime~main.06125613.js" defer="defer"></script>
+<script src="/4.1.4-SNAPSHOT/assets/js/runtime~main.bfdae91f.js" defer="defer"></script>
 <script src="/4.1.4-SNAPSHOT/assets/js/main.34e673a0.js" defer="defer"></script>
 </head>
 <body>
@@ -48,14 +48,14 @@ considered a stable public API. Use at your own risk for external integrations.<
 <li class=""><code>OUT_OF_SERVICE</code> - Temporarily unavailable</li>
 <li class=""><code>OFFLINE</code> - Instance not responding</li>
 <li class=""><code>UNKNOWN</code> - Status cannot be determined</li>
-<li class=""><code>UP</code> - Application healthy</li>
 <li class=""><code>RESTRICTED</code> - Custom status (application-defined)</li>
+<li class=""><code>UP</code> - Application healthy</li>
 </ol>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="api-versioning">API Versioning<a href="#api-versioning" class="hash-link" aria-label="Direct link to API Versioning" title="Direct link to API Versioning" translate="no">​</a></h2>
 <p>Spring Boot Admin does not version its REST API. The API is primarily intended for internal use by the SPA and is not
 guaranteed to be stable for external integrations.</p>
-<p><strong>Base Path</strong>: <code>{server.context-path}/instances</code> (default: <code>/instances</code>)</p>
-<p><strong>Content Type</strong>: <code>application/json</code> (HAL JSON for collection endpoints)</p>
+<p><strong>Base Path</strong>: <code>{spring.boot.admin.context-path}/instances</code> (default: <code>/instances</code>)</p>
+<p><strong>Content Type</strong>: <code>application/json</code></p>
 <p><strong>Stability</strong>: The REST API is designed for internal use by the built-in SPA and may change without notice. For stable
 integrations, consider using the event notification system instead.</p>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="property-prefixes">Property Prefixes<a href="#property-prefixes" class="hash-link" aria-label="Direct link to Property Prefixes" title="Direct link to Property Prefixes" translate="no">​</a></h2>

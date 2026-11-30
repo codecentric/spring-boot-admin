@@ -46,9 +46,41 @@ public class CustomNotifier extends AbstractEventNotifier {
 
 
 
+	private String apiUrl;
+
+	private String apiKey;
+
+	private int timeout = 5000;
+
+
+
 	public CustomNotifier(InstanceRepository repository) {
 
 		super(repository);
+
+	}
+
+
+
+	public void setApiUrl(String apiUrl) {
+
+		this.apiUrl = apiUrl;
+
+	}
+
+
+
+	public void setApiKey(String apiKey) {
+
+		this.apiKey = apiKey;
+
+	}
+
+
+
+	public void setTimeout(int timeout) {
+
+		this.timeout = timeout;
 
 	}
 
@@ -188,7 +220,7 @@ public class WebhookNotifier extends AbstractEventNotifier {
 
 				.status(instance.getStatusInfo().getStatus())
 
-				.timestamp(event.getTimestamp())
+				.timestamp(event.getTimestamp().toEpochMilli())
 
 				.serviceUrl(instance.getRegistration().getServiceUrl())
 
@@ -490,17 +522,77 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 public class CustomNotifierProperties {
 
-	private final boolean enabled = true;
+	private boolean enabled = true;
 
 	private String apiUrl;
 
 	private String apiKey;
 
-	private final int timeout = 5000;
+	private int timeout = 5000;
 
 
 
-	// Getters and setters
+	public boolean isEnabled() {
+
+		return enabled;
+
+	}
+
+
+
+	public void setEnabled(boolean enabled) {
+
+		this.enabled = enabled;
+
+	}
+
+
+
+	public String getApiUrl() {
+
+		return apiUrl;
+
+	}
+
+
+
+	public void setApiUrl(String apiUrl) {
+
+		this.apiUrl = apiUrl;
+
+	}
+
+
+
+	public String getApiKey() {
+
+		return apiKey;
+
+	}
+
+
+
+	public void setApiKey(String apiKey) {
+
+		this.apiKey = apiKey;
+
+	}
+
+
+
+	public int getTimeout() {
+
+		return timeout;
+
+	}
+
+
+
+	public void setTimeout(int timeout) {
+
+		this.timeout = timeout;
+
+	}
 
 }
 ```
@@ -574,7 +666,7 @@ Use `FilteringNotifier` to allow runtime control:
 ```
 
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 
 public class NotifierConfig {
 
@@ -582,31 +674,31 @@ public class NotifierConfig {
 
 	@Bean
 
-	public FilteringNotifier filteringNotifier(InstanceRepository repository,
+	public FilteringNotifier filteringNotifier(InstanceRepository repository, ObjectProvider<Notifier> notifiers) {
 
-											   ObjectProvider<List<Notifier>> otherNotifiers) {
+		// Resolved lazily at notification time. Resolving eagerly makes the bean depend on the
 
-		CompositeNotifier delegate = new CompositeNotifier(
+		// RemindingNotifier below, which depends on this bean again (circular reference).
 
-				otherNotifiers.getIfAvailable(Collections::emptyList));
+		Iterable<Notifier> delegates = () -> notifiers.orderedStream()
 
-		return new FilteringNotifier(delegate, repository);
+			.filter((n) -> !(n instanceof RemindingNotifier) && !(n instanceof FilteringNotifier))
+
+			.iterator();
+
+		return new FilteringNotifier(new CompositeNotifier(delegates), repository);
 
 	}
 
 
 
-	@Primary
-
 	@Bean(initMethod = "start", destroyMethod = "stop")
 
-	public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier,
+	@Primary
 
-											   InstanceRepository repository) {
+	public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier, InstanceRepository repository) {
 
-		RemindingNotifier notifier = new RemindingNotifier(
-
-				filteringNotifier, repository);
+		RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, repository);
 
 		notifier.setReminderPeriod(Duration.ofMinutes(10));
 
@@ -628,6 +720,8 @@ public class NotifierConfig {
 
 }
 ```
+
+The `CustomNotifier` is picked up as a delegate of the `FilteringNotifier`. The delegates are resolved lazily because resolving them eagerly would make the `FilteringNotifier` depend on the `@Primary` `RemindingNotifier`, which depends on the `FilteringNotifier` again (circular reference). The `FilteringNotifier` must be a single bean (take it as a bean method parameter, do not call `filteringNotifier()` directly), so that filters added via `POST /notifications/filters` apply to the notification chain. If you only need filtering, see the filtering-only example in [Event Filtering](/4.1.4-SNAPSHOT/docs/reference/event-types.md#event-filtering).
 
 ## Testing Custom Notifiers[​](#testing-custom-notifiers "Direct link to Testing Custom Notifiers")
 

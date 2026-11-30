@@ -90,19 +90,13 @@ NotifierConfiguration.java
 
 public class NotifierConfiguration {
 
-    @Autowired
-
-    private Notifier notifier;
-
-
-
     @Primary
 
     @Bean(initMethod = "start", destroyMethod = "stop")
 
-    public RemindingNotifier remindingNotifier() {
+    public RemindingNotifier remindingNotifier(MailNotifier mailNotifier, InstanceRepository repository) {
 
-        RemindingNotifier notifier = new RemindingNotifier(notifier, repository);
+        RemindingNotifier notifier = new RemindingNotifier(mailNotifier, repository);
 
         notifier.setReminderPeriod(Duration.ofMinutes(10)); // (1)
 
@@ -118,16 +112,18 @@ public class NotifierConfiguration {
 1. The reminders will be sent every 10 minutes.
 2. Schedules sending of due reminders every 10 seconds.
 
+The `MailNotifier` is the auto-configured bean (bound to `spring.boot.admin.notify.mail.*`) and is injected here. Declaring your own `MailNotifier` bean makes the auto-configured one back off, so its mail properties would no longer be applied unless you annotate your bean with `@ConfigurationProperties("spring.boot.admin.notify.mail")`.
+
 ## Filtering Notifications[​](#filtering-notifications "Direct link to Filtering Notifications")
 
 The `FilteringNotifier` allows you to filter certain notification based on rules you can add/remove at runtime. It delegates the sending of notifications to another notifier.
 
-If you add a `FilteringNotifier` to your `ApplicationContext` a RESTful interface on `notifications/filter` gets available. The restful interface provides the following methods for getting, adding, and deleting notification filters:
+If you add a `FilteringNotifier` to your `ApplicationContext` a RESTful interface on `notifications/filters` gets available. The restful interface provides the following methods for getting, adding, and deleting notification filters:
 
-* `GET notifications/filter`
+* `GET notifications/filters`
 * Returns a list of all registered notification filters. Each containing the attributes `id`, `applicationName`, `expiry`, and `expired`.
-* `POST notifications/filters?instanceId=<yourInstanceId>&applicationName=<yourApplicationName>&ttl=<yourInstant>`
-* Posts a new notification filter for the application/instance of the given `instanceId` or `applicationName`. Either `instanceId` or `applicationName` must be set. The parameter `ttl` is optional and represents the expiration of the filter as an instant (the number of seconds from the epoch of `1970-01-01T00:00:00Z`).
+* `POST notifications/filters?instanceId=<yourInstanceId>&applicationName=<yourApplicationName>&ttl=<yourTtlInMs>`
+* Posts a new notification filter for the application/instance of the given `instanceId` or `applicationName`. Either `instanceId` or `applicationName` must be set. The parameter `ttl` is optional and is the lifetime of the filter in milliseconds from now. If it is omitted or negative, the filter does not expire.
 * `DELETE notifications/filters/{id}`
 * Deletes the notification filter with the requested id from the filters.
 
@@ -148,43 +144,65 @@ public class NotifierConfig {
 
 
 
-    private final InstanceRepository repository;
+    @Bean
 
+    @Primary
 
+    public FilteringNotifier filteringNotifier(InstanceRepository repository,
 
-    private final ObjectProvider<List<Notifier>> otherNotifiers;
+            ObjectProvider<List<Notifier>> otherNotifiers) { // (1)
 
+        CompositeNotifier delegate = new CompositeNotifier(otherNotifiers.getIfAvailable(Collections::emptyList));
 
-
-    public NotifierConfig(InstanceRepository repository, ObjectProvider<List<Notifier>> otherNotifiers) {
-
-        this.repository = repository;
-
-        this.otherNotifiers = otherNotifiers;
+        return new FilteringNotifier(delegate, repository);
 
     }
+
+
+
+}
+```
+
+1. The `FilteringNotifier` is `@Primary` and delegates to all other `Notifier` beans (zero or more).
+
+To combine filtering with reminding, make the `RemindingNotifier` the `@Primary` bean and let it wrap the `FilteringNotifier`:
+
+NotifierConfig.java
+
+```
+@Configuration(proxyBeanMethods = false)
+
+public class NotifierConfig {
 
 
 
     @Bean
 
-    public FilteringNotifier filteringNotifier() { // (1)
+    public FilteringNotifier filteringNotifier(InstanceRepository repository, ObjectProvider<Notifier> notifiers) {
 
-        CompositeNotifier delegate = new CompositeNotifier(this.otherNotifiers.getIfAvailable(Collections::emptyList));
+        // Resolved lazily at notification time. Resolving eagerly makes the bean depend on the
 
-        return new FilteringNotifier(delegate, this.repository);
+        // RemindingNotifier below, which depends on this bean again (circular reference).
+
+        Iterable<Notifier> delegates = () -> notifiers.orderedStream()
+
+            .filter((n) -> !(n instanceof RemindingNotifier) && !(n instanceof FilteringNotifier))
+
+            .iterator();
+
+        return new FilteringNotifier(new CompositeNotifier(delegates), repository); // (1)
 
     }
 
 
 
-    @Primary
-
     @Bean(initMethod = "start", destroyMethod = "stop")
 
-    public RemindingNotifier remindingNotifier() { // (2)
+    @Primary
 
-        RemindingNotifier notifier = new RemindingNotifier(filteringNotifier(), this.repository);
+    public RemindingNotifier remindingNotifier(FilteringNotifier filteringNotifier, InstanceRepository repository) { // (2)
+
+        RemindingNotifier notifier = new RemindingNotifier(filteringNotifier, repository);
 
         notifier.setReminderPeriod(Duration.ofMinutes(10));
 
@@ -199,12 +217,14 @@ public class NotifierConfig {
 }
 ```
 
-1. Add the `FilteringNotifier` bean using a delegate (e.g. `MailNotifier` when configured)
-2. Add the `RemindingNotifier` as primary bean using the `FilteringNotifier` as delegate.
+1. The delegates (e.g. `MailNotifier`) are resolved lazily, when a notification is sent.
+2. The `RemindingNotifier` is the primary bean and uses the `FilteringNotifier` as delegate.
+
+The delegates must be resolved lazily: resolving them eagerly would make the `FilteringNotifier` depend on the `@Primary` `RemindingNotifier`, which in turn depends on the `FilteringNotifier` (circular reference). Take the `FilteringNotifier` as a bean method parameter instead of calling `filteringNotifier()` directly, so that there is only a single `FilteringNotifier` bean: filters added via `POST notifications/filters` then apply to the notification chain.
 
 tip
 
-This example combines the reminding and filtering notifiers. This allows you to get notifications after the deployed application hasn’t restarted in a certain amount of time (until the filter expires).
+The second example combines the reminding and filtering notifiers. This allows you to get notifications after the deployed application hasn’t restarted in a certain amount of time (until the filter expires).
 
 ## Shipped Notifiers[​](#shipped-notifiers "Direct link to Shipped Notifiers")
 

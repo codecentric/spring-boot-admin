@@ -19,7 +19,8 @@ The Consul sample demonstrates Spring Boot Admin Server integration with HashiCo
 ## Prerequisites[​](#prerequisites "Direct link to Prerequisites")
 
 * Java 17 or higher
-* Maven 3.6+
+* Maven 3.9+
+* Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](/4.1.4-SNAPSHOT/docs/samples/.md#build-all-samples))
 * Consul installed and running
 
 ## Installing Consul[​](#installing-consul "Direct link to Installing Consul")
@@ -27,7 +28,7 @@ The Consul sample demonstrates Spring Boot Admin Server integration with HashiCo
 ### macOS[​](#macos "Direct link to macOS")
 
 ```
-brew install consul
+brew tap hashicorp/tap && brew install hashicorp/tap/consul
 ```
 
 ### Linux[​](#linux "Direct link to Linux")
@@ -47,7 +48,7 @@ Download from: <https://www.consul.io/downloads>
 ### Docker[​](#docker "Direct link to Docker")
 
 ```
-docker run -d -p 8500:8500 -p 8600:8600/udp --name=consul consul agent -server -ui -bootstrap-expect=1 -client=0.0.0.0
+docker run -d -p 8500:8500 -p 8600:8600/udp --name=consul hashicorp/consul agent -server -ui -bootstrap-expect=1 -client=0.0.0.0
 ```
 
 ### Verify Installation[​](#verify-installation "Direct link to Verify Installation")
@@ -81,9 +82,7 @@ Access Admin UI at: `http://localhost:8080`
 ### With Different Consul Host[​](#with-different-consul-host "Direct link to With Different Consul Host")
 
 ```
-mvn spring-boot:run -Dspring-boot.run.arguments=\
-
-  --spring.cloud.consul.host=consul-server
+mvn spring-boot:run -Dspring-boot.run.arguments="--spring.cloud.consul.host=consul-server"
 ```
 
 ### Insecure Mode[​](#insecure-mode "Direct link to Insecure Mode")
@@ -163,7 +162,7 @@ public class SpringBootAdminConsulApplication {
 
 
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
 
         SpringApplication.run(SpringBootAdminConsulApplication.class, args);
 
@@ -292,7 +291,7 @@ spring:
 
           management-context-path: /actuator  # Use dashes!
 
-          health-path: /actuator/health
+          health-path: health  # Relative to management-context-path
 
           # For secured actuators
 
@@ -435,6 +434,10 @@ public static class SecuritySecureConfig {
 }
 ```
 
+note
+
+The Consul sample uses `CookieCsrfTokenRepository` but registers neither a `CsrfTokenRequestAttributeHandler` nor a `CustomCsrfFilter`. Without them the `XSRF-TOKEN` cookie is not written reliably, so UI write actions (logout, logger changes, restart) may fail with `403` in the default secure profile. The complete configuration is described in [Securing Spring Boot Admin Server](/4.1.4-SNAPSHOT/docs/server/security.md).
+
 ## How It Works[​](#how-it-works "Direct link to How It Works")
 
 ### Service Discovery Flow[​](#service-discovery-flow "Direct link to Service Discovery Flow")
@@ -449,7 +452,7 @@ public static class SecuritySecureConfig {
 
    * Consul performs HTTP health checks
    * Marks services as passing/failing
-   * Admin Server queries only healthy services
+   * By default, Admin Server also sees services with failing checks (`spring.cloud.consul.discovery.query-passing` defaults to `false`)
 
 3. **Admin Discovery**:
 
@@ -507,7 +510,7 @@ spring:
 
 * `management-context-path` → Where to find actuator endpoints
 * `management-port` → Management port if different from service port
-* `health-path` → Custom health endpoint path
+* `health-path` → Health endpoint path relative to `management-context-path` (default `health`); the health URL is `<management-url>/<health-path>`, so do not repeat the context path here
 * `user-name` / `user-password` → Actuator credentials
 
 ## Custom Actuator Paths[​](#custom-actuator-paths "Direct link to Custom Actuator Paths")
@@ -565,8 +568,28 @@ spring:
 
 In Consul UI, services should show:
 
-* Status: Passing (green)
+* Status: Passing (green) for services whose health endpoint is reachable by Consul. The sample's own check uses the default `/actuator/health`, which does not exist with `management.endpoints.web.base-path: /foo` (and requires credentials in the secure profile), so it is shown as critical unless you set `spring.cloud.consul.discovery.health-check-path` (for example to `/foo/ping`). Even then, `/foo/ping` only passes under the `insecure` profile: in the default `secure` profile it requires authentication and Consul's unauthenticated check gets `401`. For `secure`, also send credentials with the check, for example:
+
+  ```
+  spring:
+
+    cloud:
+
+      consul:
+
+        discovery:
+
+          health-check-path: /foo/ping
+
+          health-check-headers:
+
+            Authorization:
+
+              - "Basic dXNlcjpwYXNzd29yZA=="  # base64 of user:password
+  ```
+
 * Health check URL displayed
+
 * Metadata visible
 
 ### Verify Admin Discovery[​](#verify-admin-discovery "Direct link to Verify Admin Discovery")
@@ -653,10 +676,14 @@ spring:
 
       discovery:
 
-        health-check-ttl: 30s
+        heartbeat:
+
+          enabled: true
+
+          ttl: 30s
 ```
 
-Application must send heartbeat to Consul every 30 seconds.
+The application sends a heartbeat to Consul to keep the TTL check passing; no HTTP health check is used.
 
 ### Service Tags[​](#service-tags "Direct link to Service Tags")
 
@@ -719,8 +746,6 @@ spring:
 
     consul:
 
-      token: ${CONSUL_TOKEN}
-
       discovery:
 
         acl-token: ${CONSUL_ACL_TOKEN}
@@ -741,16 +766,20 @@ spring:
 
       tls:
 
-        enabled: true
+        key-store-instance-type: PKCS12
 
         key-store-path: classpath:consul-keystore.p12
 
         key-store-password: ${KEYSTORE_PASSWORD}
+
+        certificate-path: classpath:consul-cert.pem
+
+        certificate-password: ${CERTIFICATE_PASSWORD}
 ```
 
 ### Multiple Datacenters[​](#multiple-datacenters "Direct link to Multiple Datacenters")
 
-Register in specific datacenter:
+Query a specific datacenter per service name:
 
 ```
 spring:
@@ -761,7 +790,9 @@ spring:
 
       discovery:
 
-        datacenter: dc1
+        datacenters:
+
+          my-service: dc1
 ```
 
 ### Prefer IP Address[​](#prefer-ip-address "Direct link to Prefer IP Address")
@@ -850,8 +881,10 @@ Services show as "failing" in Consul:
 1. Verify health endpoint is accessible:
 
    ```
-   curl http://localhost:8080/actuator/health
+   curl -u user:password http://localhost:8080/foo/ping
    ```
+
+   With the sample's `base-path: /foo` and `path-mapping.health: /ping`, Consul's default check path `/actuator/health` does not match; set `spring.cloud.consul.discovery.health-check-path: /foo/ping`. This passes only under the `insecure` profile; in `secure`, also set `spring.cloud.consul.discovery.health-check-headers.Authorization` to a list containing a Basic header value (see "Check Service Health" above).
 
 2. Check health check interval:
 
@@ -927,8 +960,6 @@ spring:
   cloud:
 
     consul:
-
-      token: ${CONSUL_MANAGEMENT_TOKEN}
 
       discovery:
 

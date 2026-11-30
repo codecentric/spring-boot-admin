@@ -22,12 +22,12 @@ The fastest way to get started with Spring Boot Admin:
 ## Prerequisites[​](#prerequisites "Direct link to Prerequisites")
 
 * Java 17 or higher
-* Spring Boot 3.0 or higher
+* Spring Boot 4.0 or higher
 * Maven or Gradle build tool
 
 note
 
-Spring Boot Admin 3.x requires Spring Boot 3.x. For Spring Boot 2.x applications, use Spring Boot Admin 2.x.
+Spring Boot Admin 4.x requires Spring Boot 4.x. For Spring Boot 3.x applications, use Spring Boot Admin 3.x.
 
 ## What's Next?[​](#whats-next "Direct link to What's Next?")
 

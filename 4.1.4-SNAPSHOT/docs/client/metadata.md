@@ -59,15 +59,21 @@ public class CloudFoundryMetadataContributor implements MetadataContributor {
 
     public Map<String, String> getMetadata() {
 
-        Map<String, String> metadata = new HashMap<>();
+        if (StringUtils.hasText(cfApplicationProperties.getApplicationId())
 
-        metadata.put("applicationId", vcapApplication.getApplicationId());
+                && StringUtils.hasText(cfApplicationProperties.getInstanceIndex())) {
 
-        metadata.put("instanceId", vcapApplication.getInstanceId());
+            Map<String, String> map = new HashMap<>();
 
-        // Additional CF metadata
+            map.put("applicationId", cfApplicationProperties.getApplicationId());
 
-        return metadata;
+            map.put("instanceId", cfApplicationProperties.getInstanceIndex());
+
+            return map;
+
+        }
+
+        return Collections.emptyMap();
 
     }
 
@@ -203,11 +209,11 @@ public class CustomMetadataContributor implements MetadataContributor {
 
     public CustomMetadataContributor(Environment environment,
 
-                                    @Autowired(required = false) BuildProperties buildProperties) {
+                                    ObjectProvider<BuildProperties> buildProperties) {
 
         this.environment = environment;
 
-        this.buildProperties = buildProperties;
+        this.buildProperties = buildProperties.getIfAvailable();
 
     }
 
@@ -352,9 +358,19 @@ spring:
 
 #### Via Info Endpoint[​](#via-info-endpoint "Direct link to Via Info Endpoint")
 
+`info.*` properties are only exposed when the env info contributor is enabled (`management.info.env.enabled=true`), which is disabled by default.
+
 application.yml
 
 ```
+management:
+
+  info:
+
+    env:
+
+      enabled: true
+
 info:
 
   tags:
@@ -512,6 +528,10 @@ eureka:
       tags.environment: ${APP_ENV}
 ```
 
+note
+
+`user-name`/`user-password` and `username`/`userpassword` are equivalent to `user.name`/`user.password`. The credentials are sent to the server as metadata and are visible to anyone who can read the registry or the metadata. The server only masks values of keys matching its sanitize patterns in its API output.
+
 #### Consul[​](#consul "Direct link to Consul")
 
 application.yml
@@ -566,6 +586,30 @@ The Admin UI can use the `group` metadata for visual grouping.
 
 ### 4. Custom URLs and Paths[​](#4-custom-urls-and-paths "Direct link to 4. Custom URLs and Paths")
 
+The URLs sent to the Admin Server are controlled by the client's instance properties, not by metadata:
+
+application.yml
+
+```
+spring:
+
+  boot:
+
+    admin:
+
+      client:
+
+        instance:
+
+          service-base-url: https://my-app.example.com
+
+          service-path: /api
+
+          management-base-url: http://internal-app:9090
+```
+
+The only URL-related metadata key evaluated by the server is `service-url`, which overrides the service URL:
+
 application.yml
 
 ```
@@ -581,12 +625,12 @@ spring:
 
           metadata:
 
-            management.context-path: /actuator
-
             service-url: https://my-app.example.com
-
-            service-path: /api
 ```
+
+note
+
+`management.context-path` is only read by the discovery-based `ServiceInstanceConverter` (see Service Discovery), not for instances registered via the SBA Client.
 
 ### 5. Visibility Control[​](#5-visibility-control "Direct link to 5. Visibility Control")
 
@@ -661,15 +705,16 @@ public class MetadataProcessor {
 
 ### Masked Metadata[​](#masked-metadata "Direct link to Masked Metadata")
 
-The Admin Server masks certain metadata keys by default:
+The Admin Server masks the values of metadata keys matching the regular expressions configured in `spring.boot.admin.metadata-keys-to-sanitize` (case-insensitive, matched against the whole key). The defaults are:
 
-* `password`
-* `secret`
-* `key`
-* `token`
-* `credentials`
+* `.*password$`
+* `.*secret$`
+* `.*key$`
+* `.*token$`
+* `.*credentials.*`
+* `.*vcap_services$`
 
-These values are hidden in the UI but still transmitted to the server.
+The masking is applied by the server when serializing its API output; the values are still transmitted to and stored by the server. Setting the property replaces the defaults.
 
 ### Secure Transmission[​](#secure-transmission "Direct link to Secure Transmission")
 

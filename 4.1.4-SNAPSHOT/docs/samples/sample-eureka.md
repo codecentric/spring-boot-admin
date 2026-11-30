@@ -19,7 +19,8 @@ The Eureka sample demonstrates Spring Boot Admin Server integration with Netflix
 ## Prerequisites[​](#prerequisites "Direct link to Prerequisites")
 
 * Java 17 or higher
-* Maven 3.6+
+* Maven 3.9+
+* Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](/4.1.4-SNAPSHOT/docs/samples/.md#build-all-samples))
 * Docker and Docker Compose (for full stack)
 * Eureka Server running (or use Docker Compose)
 
@@ -68,8 +69,12 @@ Access Admin UI at: `http://localhost:8080`
 ```
 cd spring-boot-admin-samples/spring-boot-admin-sample-eureka
 
+mvn clean package -DskipTests
+
 docker-compose up
 ```
+
+The admin image is built from `target/spring-boot-admin-sample-eureka.jar`, so the jar must be built first.
 
 This starts:
 
@@ -89,9 +94,7 @@ This starts:
 ### Change Eureka URL[​](#change-eureka-url "Direct link to Change Eureka URL")
 
 ```
-mvn spring-boot:run -Dspring-boot.run.arguments=\
-
-  --eureka.client.serviceUrl.defaultZone=http://other-eureka:8761/eureka/
+mvn spring-boot:run -Dspring-boot.run.arguments="--eureka.client.serviceUrl.defaultZone=http://other-eureka:8761/eureka/"
 ```
 
 Or set environment variable:
@@ -170,7 +173,7 @@ mvn spring-boot:run
 </dependencies>
 ```
 
-**Note**: Tomcat is excluded, so this sample runs on Netty (reactive stack).
+**Note**: Tomcat is excluded, so no Servlet API is on the classpath. The application type is therefore reactive: WebFlux comes in through `spring-boot-admin-starter-server` and runs on Netty, while the `spring-boot-starter-webmvc` dependency is inactive.
 
 ### Main Application Class[​](#main-application-class "Direct link to Main Application Class")
 
@@ -554,6 +557,8 @@ services:
 ### Start Stack[​](#start-stack "Direct link to Start Stack")
 
 ```
+mvn clean package -DskipTests
+
 docker-compose up
 ```
 
@@ -692,11 +697,11 @@ Within 5 seconds, it should appear in Admin UI.
 
 #### Deregister Service[​](#deregister-service "Direct link to Deregister Service")
 
-Stop the application (Ctrl+C). Within \~40 seconds (lease timeout), it should disappear from Admin UI.
+Stop the application gracefully (Ctrl+C). It deregisters from Eureka at once and disappears from Admin UI after about the registry fetch interval (5 seconds in the sample). If the application crashes instead, Eureka evicts it after the lease expires (about 90 seconds by default; tune with `eureka.instance.lease-expiration-duration-in-seconds`).
 
 ### Test Health Status Changes[​](#test-health-status-changes "Direct link to Test Health Status Changes")
 
-Stop a monitored service and watch status change from UP → DOWN in Admin UI.
+Stop a monitored service gracefully and it disappears from the Admin UI (see above). If it crashed and Eureka has not yet evicted it, it is shown as OFFLINE until the lease expires. To see a DOWN status, keep the service running and make its health endpoint report DOWN.
 
 ## Advanced Configuration[​](#advanced-configuration "Direct link to Advanced Configuration")
 
@@ -927,11 +932,11 @@ spring:
 
       monitor:
 
-        period: 20000  # Increase polling interval (ms)
+        status-interval: 20s  # Increase status polling interval
 
-        connect-timeout: 5000
+        info-interval: 5m
 
-        read-timeout: 10000
+        default-timeout: 10s
 
 
 

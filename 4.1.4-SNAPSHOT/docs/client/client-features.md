@@ -129,9 +129,9 @@ To enforce the use of ANSI-colored output, set `spring.output.ansi.enabled=ALWAY
 application.properties
 
 ```
-logging.file.name=/var/log/sample-boot-application.log (1)
+logging.file.name=/var/log/sample-boot-application.log
 
-logging.pattern.file=%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr(${PID}){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx (2)
+logging.pattern.file=%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(%5p) %clr(${PID}){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n%wEx
 ```
 
 1. Destination the logfile is written to. Enables the logfile actuator endpoint.
@@ -151,6 +151,8 @@ spring.boot.admin.client.instance.metadata.tags.environment=test
 
 
 #using the info endpoint
+
+management.info.env.enabled=true
 
 info.tags.environment=test
 ```

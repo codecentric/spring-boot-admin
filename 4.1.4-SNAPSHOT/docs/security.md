@@ -36,7 +36,7 @@ Secure the client application's actuator endpoints:
 Configure CSRF tokens for Admin UI while allowing client registration:
 
 * **Cookie-based CSRF**: JavaScript-friendly token repository
-* **Exempted Endpoints**: Allow `/instances` registration without CSRF
+* **Exempted Endpoints**: Allow `/instances` registration without CSRF (keep exemptions narrow and use `SameSite` cookies, as session-authenticated browsers remain exposed to them)
 * **Custom CSRF Filter**: Make token available to JavaScript
 
 **See**: [CSRF Protection](/4.1.4-SNAPSHOT/docs/security/csrf-protection.md)
@@ -47,8 +47,8 @@ Prevent Server-Side Request Forgery via the instance registration API:
 
 * **IP Range Blocking**: Reject private/internal addresses in registered URLs
 * **Scheme Allowlist**: Permit only `http` and `https`
-* **Allowlist Override**: Explicitly permit intranet services by hostname
-* **Proxy-time Validation**: Re-validate resolved URLs before each outbound request
+* **Allowlist Override**: Explicitly permit intranet services by IP address or CIDR range
+* **Connection-time Filtering**: Refuse outbound connections to blocked addresses in the HTTP client (skipped when the application declares its own `ClientHttpConnector`, see [SSRF Protection](/4.1.4-SNAPSHOT/docs/security/ssrf-protection.md))
 
 **See**: [SSRF Protection](/4.1.4-SNAPSHOT/docs/security/ssrf-protection.md)
 
@@ -95,6 +95,8 @@ public class SecurityConfig {
 
                 .requestMatchers("/login").permitAll()
 
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+
                 .anyRequest().authenticated()
 
             )
@@ -105,12 +107,36 @@ public class SecurityConfig {
 
 
 
+        // CustomCsrfFilter: see CSRF Protection
+
+        http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+
+            .csrf(csrf -> csrf
+
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+
+                .ignoringRequestMatchers(
+
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+
+                    PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+
+                ));
+
+
+
         return http.build();
 
     }
 
 }
 ```
+
+This is a condensed version without a context path. See [Server Authentication](/4.1.4-SNAPSHOT/docs/security/server-authentication.md#complete-security-configuration) for the complete configuration including `CustomCsrfFilter` and imports.
 
 ### Client with Secured Actuator[​](#client-with-secured-actuator "Direct link to Client with Secured Actuator")
 
@@ -158,21 +184,11 @@ management:
         include: "*"
 ```
 
-**Server Configuration**:
+warning
 
-```
-spring:
+With only `spring.security.user`, Boot's default chain keeps CSRF enabled and the Admin Server sends Basic credentials without a CSRF token, so write operations from the UI on proxied actuator endpoints (e.g. `POST /actuator/loggers/ROOT`) fail with `403 Forbidden`; `GET` works. See [Actuator Security](/4.1.4-SNAPSHOT/docs/security/actuator-security.md#write-operations-with-csrf).
 
-  boot:
-
-    admin:
-
-      instance-auth:
-
-        enabled: true
-
-        # Credentials from instance metadata
-```
+**Server Configuration**: No additional configuration is needed. The Admin Server uses the credentials from the instance metadata. (`spring.boot.admin.instance-auth.enabled` defaults to `true` and only governs the property-based credentials `default-user-name`, `default-password` and `service-map`.)
 
 ***
 
@@ -257,11 +273,11 @@ spring:
       password: password
 ```
 
-No actuator security needed in development.
+No actuator security needed in development. Note that this setup does not support client registration or the full UI: Spring Boot's default filter chain enforces CSRF without issuing the `XSRF-TOKEN` cookie the UI reads, so UI `POST` requests, logout and `POST /instances` fail with `403`. Use the [complete configuration](/4.1.4-SNAPSHOT/docs/security/server-authentication.md#complete-security-configuration) for a working setup.
 
 ### Scenario 2: Production with Role-Based Access[​](#scenario-2-production-with-role-based-access "Direct link to Scenario 2: Production with Role-Based Access")
 
-**Goal**: Different roles for read-only vs admin users.
+**Goal**: Different roles for read-only (`USER`) and admin (`ADMIN`) users. `USER` can view most things but cannot send state-changing requests through the actuator proxy, delete applications or read sensitive actuator endpoints (`logfile`, `heapdump`, `threaddump`, `env`, `configprops`). The whole Jolokia / MBeans view requires `ADMIN` as well: the UI loads the MBean tree with `GET .../jolokia/list` and reads or writes attributes with `POST`. Permitting only `POST` for `USER` is not enough, and permitting both would let `USER` write MBean attributes and invoke MBean operations. `GET` requests to `*/actuator/jolokia/**` can expose system properties and environment data and are restricted to `ADMIN`. The `CLIENT` user is for registering Spring Boot Admin Clients.
 
 ```
 @Configuration
@@ -278,7 +294,37 @@ public class SecurityConfig {
 
                 .requestMatchers("/assets/**", "/login").permitAll()
 
-                .requestMatchers("/instances/**").hasRole("ADMIN")
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+
+                .requestMatchers(HttpMethod.POST, "/instances").hasAnyRole("CLIENT", "ADMIN")
+
+                .requestMatchers(HttpMethod.DELETE, "/instances/*").hasAnyRole("CLIENT", "ADMIN")
+
+                .requestMatchers(
+
+                    "/instances/*/actuator/logfile", "/applications/*/actuator/logfile",
+
+                    "/instances/*/actuator/heapdump", "/applications/*/actuator/heapdump",
+
+                    "/instances/*/actuator/threaddump", "/applications/*/actuator/threaddump",
+
+                    "/instances/*/actuator/env/**", "/applications/*/actuator/env/**",
+
+                    "/instances/*/actuator/configprops/**", "/applications/*/actuator/configprops/**").hasRole("ADMIN")
+
+                .requestMatchers(HttpMethod.GET,
+
+                    "/instances/*/actuator/jolokia/**", "/applications/*/actuator/jolokia/**").hasRole("ADMIN")
+
+                .requestMatchers(HttpMethod.DELETE, "/applications/*").hasRole("ADMIN")
+
+                .requestMatchers(HttpMethod.POST, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
+
+                .requestMatchers(HttpMethod.PUT, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
+
+                .requestMatchers(HttpMethod.PATCH, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
+
+                .requestMatchers(HttpMethod.DELETE, "/instances/*/actuator/**", "/applications/*/actuator/**").hasRole("ADMIN")
 
                 .anyRequest().hasAnyRole("ADMIN", "USER")
 
@@ -287,6 +333,28 @@ public class SecurityConfig {
             .formLogin(formLogin -> formLogin.loginPage("/login"))
 
             .httpBasic(Customizer.withDefaults());
+
+
+
+        // CustomCsrfFilter: see CSRF Protection
+
+        http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+
+            .csrf(csrf -> csrf
+
+                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+
+                .ignoringRequestMatchers(
+
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/instances"),
+
+                    PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.DELETE, "/instances/*"),
+
+                    PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
+
+                ));
 
 
 
@@ -324,7 +392,19 @@ public class SecurityConfig {
 
 
 
-        return new InMemoryUserDetailsManager(admin, user);
+        UserDetails client = User.builder()
+
+            .username("client")
+
+            .password(encoder.encode(System.getenv("SBA_CLIENT_PASSWORD")))
+
+            .roles("CLIENT")
+
+            .build();
+
+
+
+        return new InMemoryUserDetailsManager(admin, user, client);
 
     }
 
@@ -343,7 +423,7 @@ public class SecurityConfig {
 
 ### Scenario 3: Kubernetes with Service Accounts[​](#scenario-3-kubernetes-with-service-accounts "Direct link to Scenario 3: Kubernetes with Service Accounts")
 
-**Goal**: Use Kubernetes service accounts for authentication.
+**Goal**: Discover services in Kubernetes and secure the Admin Server.
 
 ```
 # Admin Server
@@ -356,34 +436,18 @@ spring:
 
       discovery:
 
-        enabled: true
-
-
-
-# Spring Security with OAuth2
-
-spring:
+        enabled: true # default
 
   security:
 
-    oauth2:
+    user:
 
-      client:
+      name: admin
 
-        registration:
-
-          keycloak:
-
-            client-id: spring-boot-admin
-
-            client-secret: ${OAUTH2_CLIENT_SECRET}
-
-        provider:
-
-          keycloak:
-
-            issuer-uri: https://keycloak.company.com/realms/main
+      password: ${ADMIN_PASSWORD}
 ```
+
+Discovery requires a `DiscoveryClient` (e.g. Spring Cloud Kubernetes). Spring Boot Admin does not use Kubernetes service accounts or OAuth2 client credentials to authenticate against the monitored services. If the services' actuator endpoints are secured, pass credentials via instance metadata or the service's own configuration, see [Actuator Security](/4.1.4-SNAPSHOT/docs/security/actuator-security.md).
 
 ### Scenario 4: Different Credentials per Service[​](#scenario-4-different-credentials-per-service "Direct link to Scenario 4: Different Credentials per Service")
 
@@ -548,48 +612,38 @@ logging:
 
 Configure security headers for the Admin UI:
 
+Add the following `headers(...)` customization to the `SecurityFilterChain` bean of your existing security configuration (do not declare a second chain with only headers, as it would not authenticate any request):
+
 ```
-@Configuration
+http.headers(headers -> headers
 
-public class SecurityConfig {
+    .contentSecurityPolicy(csp -> csp
 
+        .policyDirectives("default-src 'self'; " +
 
+            "script-src 'self' 'unsafe-inline'; " +
 
-    @Bean
+            "style-src 'self' 'unsafe-inline'; " +
 
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+            "img-src 'self' data:; " +
 
-        http
+            "font-src 'self' data:")
 
-            .headers(headers -> headers
+    )
 
-                .contentSecurityPolicy(csp -> csp
+    .frameOptions(frame -> frame.sameOrigin())
 
-                    .policyDirectives("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
+    .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
 
-                )
+    .httpStrictTransportSecurity(hsts -> hsts
 
-                .frameOptions(frame -> frame.sameOrigin())
+        .includeSubDomains(true)
 
-                .xssProtection(xss -> xss.block(true))
+        .maxAgeInSeconds(31536000)
 
-                .httpStrictTransportSecurity(hsts -> hsts
+    )
 
-                    .includeSubDomains(true)
-
-                    .maxAgeInSeconds(31536000)
-
-                )
-
-            );
-
-
-
-        return http.build();
-
-    }
-
-}
+);
 ```
 
 ***
@@ -631,9 +685,11 @@ spring:
 
     .ignoringRequestMatchers(
 
-        new AntPathRequestMatcher("/instances", POST.name()),
+        PathPatternRequestMatcher.withDefaults().matcher(POST, "/instances"),
 
-        new AntPathRequestMatcher("/instances/*", DELETE.name())
+        PathPatternRequestMatcher.withDefaults().matcher(DELETE, "/instances/*"),
+
+        PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")
 
     )
 

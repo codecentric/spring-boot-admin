@@ -11,7 +11,7 @@ To set up the Spring Boot Admin Server, you'll need to create a Spring Boot appl
 * **Metrics and Logs**: Displays key performance metrics and logs in real-time.
 * **Management Actions**: Allows interaction with client applications for tasks like restarting, updating configurations, or triggering garbage collection.
 
-The Admin Server itself is stateless, meaning it relies on its registered applications to periodically poll their status. Once configured, the Admin Server dashboard provides a central view for managing all of your Spring Boot services.
+The Admin Server periodically polls the registered applications for their status and info (`spring.boot.admin.monitor.status-interval` and `info-interval`) and keeps the instance state in an event store. By default this is in-memory and is lost when the server restarts; it can be shared across servers, e.g. with Hazelcast. Once configured, the Admin Server dashboard provides a central view for managing all of your Spring Boot services.
 
 ## [<!-- -->Set up server](/4.1.4-SNAPSHOT/docs/server/server.md)
 
@@ -27,7 +27,7 @@ The Admin Server itself is stateless, meaning it relies on its registered applic
 
 ## [<!-- -->Clustering](/4.1.4-SNAPSHOT/docs/server/Clustering.md)
 
-[Spring Boot Admin Server supports cluster replication via Hazelcast. It is automatically enabled when a HazelcastConfig\\- or HazelcastInstance\\-Bean is present.](/4.1.4-SNAPSHOT/docs/server/Clustering.md)
+[Spring Boot Admin Server supports cluster replication via Hazelcast. It is automatically enabled when exactly one HazelcastInstance bean is present (for example, created by Spring Boot's Hazelcast auto-configuration from a com.hazelcast.config.Config bean). If the application context contains more than one HazelcastInstance, the auto-configuration backs off.](/4.1.4-SNAPSHOT/docs/server/Clustering.md)
 
 ## [<!-- -->Persistence and Event Store](/4.1.4-SNAPSHOT/docs/server/persistence.md)
 

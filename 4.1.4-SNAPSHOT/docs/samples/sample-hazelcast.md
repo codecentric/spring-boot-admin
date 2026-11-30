@@ -17,7 +17,8 @@ Clustered Spring Boot Admin Server deployment using Hazelcast for distributed ev
 
 ## Prerequisites[​](#prerequisites "Direct link to Prerequisites")
 
-* Java 17+, Maven 3.6+
+* Java 17+, Maven 3.9+
+* Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](/4.1.4-SNAPSHOT/docs/samples/.md#build-all-samples))
 
 ## Running Multiple Instances[​](#running-multiple-instances "Direct link to Running Multiple Instances")
 
@@ -44,8 +45,12 @@ SERVER_PORT=8082 mvn spring-boot:run
 All instances automatically form a cluster and share:
 
 * Instance events
-* Notification state
-* Application registry
+* The registered applications (the instance state is rebuilt from the shared events)
+* Notification state (sent notifications)
+
+The notification filters map is only made available as the bean `notificationFiltersMap`; filters are shared across the cluster only if you pass it to your own `FilteringNotifier`, see [Sharing notification filters](/4.1.4-SNAPSHOT/docs/server/Clustering.md#sharing-notification-filters).
+
+Each instance polls all registered applications itself, see [Clustering](/4.1.4-SNAPSHOT/docs/server/Clustering.md).
 
 ## Dependencies[​](#dependencies "Direct link to Dependencies")
 
@@ -68,6 +73,14 @@ All instances automatically form a cluster and share:
 
 <dependency>
 
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-hazelcast</artifactId>
+
+</dependency>
+
+<dependency>
+
     <groupId>com.hazelcast</groupId>
 
     <artifactId>hazelcast</artifactId>
@@ -82,23 +95,25 @@ All instances automatically form a cluster and share:
 
 public Config hazelcastConfig() {
 
-    // Event store map - holds all instance events
+    // This map is used to store the events.
 
-    MapConfig eventStoreMap = new MapConfig(DEFAULT_NAME_EVENT_STORE_MAP)
+    // It should be configured to reliably hold all the data,
 
-        .setInMemoryFormat(InMemoryFormat.OBJECT)
+    // Spring Boot Admin will compact the events, if there are too many
 
-        .setBackupCount(1)  // 1 backup copy
+    MapConfig eventStoreMap = new MapConfig(DEFAULT_NAME_EVENT_STORE_MAP).setInMemoryFormat(InMemoryFormat.OBJECT)
 
-        .setMergePolicyConfig(
+        .setBackupCount(1)
 
-            new MergePolicyConfig(PutIfAbsentMergePolicy.class.getName(), 100)
-
-        );
+        .setMergePolicyConfig(new MergePolicyConfig(PutIfAbsentMergePolicy.class.getName(), 100));
 
 
 
-    // Notification map - deduplicates notifications
+    // This map is used to deduplicate the notifications.
+
+    // If data in this map gets lost it should not be a big issue as it will utmost
+
+    // lead to the same notification to be sent by multiple instances
 
     MapConfig sentNotificationsMap = new MapConfig(DEFAULT_NAME_SENT_NOTIFICATIONS_MAP)
 
@@ -108,13 +123,23 @@ public Config hazelcastConfig() {
 
         .setEvictionConfig(
 
-            new EvictionConfig()
+                new EvictionConfig().setEvictionPolicy(EvictionPolicy.LRU).setMaxSizePolicy(MaxSizePolicy.PER_NODE))
 
-                .setEvictionPolicy(EvictionPolicy.LRU)
+        .setMergePolicyConfig(new MergePolicyConfig(PutIfAbsentMergePolicy.class.getName(), 100));
 
-                .setMaxSizePolicy(MaxSizePolicy.PER_NODE)
 
-        );
+
+    // This map is available as bean "notificationFiltersMap". Filters are only shared across the cluster
+
+    // if you pass it to your own FilteringNotifier.
+
+    MapConfig notificationFiltersMap = new MapConfig(DEFAULT_NAME_NOTIFICATION_FILTERS_MAP)
+
+        .setInMemoryFormat(InMemoryFormat.OBJECT)
+
+        .setBackupCount(1)
+
+        .setMergePolicyConfig(new MergePolicyConfig(PutIfAbsentMergePolicy.class.getName(), 100));
 
 
 
@@ -124,25 +149,21 @@ public Config hazelcastConfig() {
 
     config.addMapConfig(sentNotificationsMap);
 
+    config.addMapConfig(notificationFiltersMap);
+
     config.setProperty("hazelcast.jmx", "true");
 
 
 
-    // TCP/IP cluster discovery (local)
+    // WARNING: This setups a local cluster, you change it to fit your needs.
 
     config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
 
-    TcpIpConfig tcpIpConfig = config.getNetworkConfig()
-
-        .getJoin()
-
-        .getTcpIpConfig();
+    TcpIpConfig tcpIpConfig = config.getNetworkConfig().getJoin().getTcpIpConfig();
 
     tcpIpConfig.setEnabled(true);
 
     tcpIpConfig.setMembers(singletonList("127.0.0.1"));
-
-
 
     return config;
 
@@ -153,6 +174,7 @@ public Config hazelcastConfig() {
 
 * **Event Store**: Reliable storage with 1 backup
 * **Sent Notifications**: LRU eviction to prevent memory growth
+* **Notification Filters**: Map available as `notificationFiltersMap`; wire it into your `FilteringNotifier` to share filters (see [Clustering](/4.1.4-SNAPSHOT/docs/server/Clustering.md#sharing-notification-filters))
 * **Cluster**: TCP/IP discovery on localhost
 * **JMX**: Enabled for monitoring
 
@@ -162,7 +184,7 @@ public Config hazelcastConfig() {
 
 1. Instance A receives status change event
 2. Event stored in Hazelcast distributed map
-3. Instances B and C immediately see the event
+3. Instances B and C receive the event as well
 4. All instances update their local state
 
 ### Notification Deduplication[​](#notification-deduplication "Direct link to Notification Deduplication")
@@ -199,23 +221,27 @@ Members {size:3, ver:3} [
 
 ### Test Event Sharing[​](#test-event-sharing "Direct link to Test Event Sharing")
 
-1. Register application on instance 8080
-2. Check instance 8081 - application appears
+1. Register an application on instance 8080
+2. Check instance 8081 - the application appears there as well
 3. Stop instance 8080
-4. Application still visible on 8081
+4. The application and its events are still visible on 8081 and 8082
 
 ### Test High Availability[​](#test-high-availability "Direct link to Test High Availability")
 
 1. Start 3 instances
 2. Stop instance 8080
 3. Instances 8081 and 8082 continue operating
-4. All data preserved (1 backup)
+4. Events are preserved (1 backup)
 
 ## Production Configuration[​](#production-configuration "Direct link to Production Configuration")
+
+Hazelcast allows only one discovery method at a time. The sample enables TCP/IP, so disable it (and any other method) when you switch to another one; otherwise Hazelcast fails with an `InvalidConfigurationException`.
 
 ### Multicast Discovery[​](#multicast-discovery "Direct link to Multicast Discovery")
 
 ```
+config.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(false);
+
 config.getNetworkConfig()
 
     .getJoin()
@@ -232,6 +258,12 @@ config.getNetworkConfig()
 ### TCP/IP with Multiple Hosts[​](#tcpip-with-multiple-hosts "Direct link to TCP/IP with Multiple Hosts")
 
 ```
+config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
+
+TcpIpConfig tcpIpConfig = config.getNetworkConfig().getJoin().getTcpIpConfig();
+
+tcpIpConfig.setEnabled(true);
+
 tcpIpConfig.setMembers(Arrays.asList(
 
     "admin-1.company.com",
@@ -246,6 +278,10 @@ tcpIpConfig.setMembers(Arrays.asList(
 ### Kubernetes Discovery[​](#kubernetes-discovery "Direct link to Kubernetes Discovery")
 
 ```
+config.getNetworkConfig().getJoin().getTcpIpConfig().setEnabled(false);
+
+config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
+
 config.getNetworkConfig()
 
     .getJoin()
@@ -274,10 +310,10 @@ Look for `com.hazelcast` MBeans.
 ### Hazelcast Management Center[​](#hazelcast-management-center "Direct link to Hazelcast Management Center")
 
 ```
-docker run -p 8080:8080 hazelcast/management-center
+docker run -p 8083:8080 hazelcast/management-center
 ```
 
-Connect to: `http://localhost:8080`
+Connect to: `http://localhost:8083`
 
 ## Key Takeaways[​](#key-takeaways "Direct link to Key Takeaways")
 
@@ -292,5 +328,5 @@ Connect to: `http://localhost:8080`
 ## See Also[​](#see-also "Direct link to See Also")
 
 * [Hazelcast Documentation](https://docs.hazelcast.com/)
-* [Clustering](/4.1.4-SNAPSHOT/docs/integration/hazelcast.md)
+* [Clustering](/4.1.4-SNAPSHOT/docs/server/Clustering.md)
 * [Server Configuration](/4.1.4-SNAPSHOT/docs/server/server.md)

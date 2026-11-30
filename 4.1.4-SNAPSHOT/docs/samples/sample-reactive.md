@@ -19,7 +19,8 @@ The Reactive sample demonstrates a Spring Boot Admin Server deployment using Spr
 ## Prerequisites[​](#prerequisites "Direct link to Prerequisites")
 
 * Java 17 or higher
-* Maven 3.6+
+* Maven 3.9+
+* Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](/4.1.4-SNAPSHOT/docs/samples/.md#build-all-samples))
 
 ## Running the Sample[​](#running-the-sample "Direct link to Running the Sample")
 
@@ -41,13 +42,17 @@ The application runs with the `insecure` profile by default, allowing access wit
 mvn spring-boot:run -Dspring-boot.run.profiles=secure
 ```
 
-**Login Credentials**: Configure in `application.yml` or use default Spring Security credentials
+**Login Credentials**: `user` / `password` (fixed in `application-secure.yml`)
 
 ### Change Port[​](#change-port "Direct link to Change Port")
 
 ```
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run \
+
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
+
+`spring.boot.admin.client.url` is hard-coded to `http://localhost:8080` in `application.yml`, so it must be changed as well for the sample to register itself.
 
 ## Key Differences from Servlet Sample[​](#key-differences-from-servlet-sample "Direct link to Key Differences from Servlet Sample")
 
@@ -147,7 +152,7 @@ public class SpringBootAdminReactiveApplication {
 
 
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
 
         SpringApplication.run(SpringBootAdminReactiveApplication.class, args);
 
@@ -392,13 +397,15 @@ Flux<InstanceEvent> events = eventStore.findAll();
 
 // HTTP calls are reactive
 
-Mono<ClientResponse> response = webClient
+Mono<ResponseEntity<Void>> response = webClient
 
     .get()
 
     .uri("/actuator/health")
 
-    .exchange();
+    .retrieve()
+
+    .toBodilessEntity();
 ```
 
 ### 2. Efficient Resource Usage[​](#2-efficient-resource-usage "Direct link to 2. Efficient Resource Usage")
@@ -451,10 +458,8 @@ Monitor thread usage:
 ```
 # Check thread count (should be low)
 
-jcmd <pid> Thread.print | grep "nioEventLoopGroup" | wc -l
+jcmd <pid> Thread.print | grep "reactor-http-nio" | wc -l
 ```
-
-Expected: \~4-8 threads vs. hundreds in servlet mode under load
 
 ### Performance Testing[​](#performance-testing "Direct link to Performance Testing")
 
@@ -605,7 +610,9 @@ java.lang.ClassNotFoundException: reactor.netty.http.server.HttpServer
 If port 8080 is in use:
 
 ```
-SERVER_PORT=9090 mvn spring-boot:run
+mvn spring-boot:run \
+
+  -Dspring-boot.run.arguments="--server.port=9090 --spring.boot.admin.client.url=http://localhost:9090"
 ```
 
 ### Security Configuration Not Applied[​](#security-configuration-not-applied "Direct link to Security Configuration Not Applied")
@@ -665,13 +672,15 @@ public InstanceWebClientCustomizer customTimeout() {
 
     return (builder) -> builder
 
-        .clientConnector(new ReactorClientHttpConnector(
+        .webClient(WebClient.builder()
 
-            HttpClient.create()
+            .clientConnector(new ReactorClientHttpConnector(
 
-                .responseTimeout(Duration.ofSeconds(10))
+                HttpClient.create()
 
-        ));
+                    .responseTimeout(Duration.ofSeconds(10))
+
+            )));
 
 }
 ```

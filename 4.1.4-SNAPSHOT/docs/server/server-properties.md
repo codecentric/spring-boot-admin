@@ -46,7 +46,7 @@
 
 - Default: 
 
-  `"spring-boot-admin-application-store"`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+  `"spring-boot-admin-event-store"`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `spring.boot.admin.instance-auth.enabled`Whether or not to use configuration properties as a source for instance credentials<br />Default: true- Type: 
 
   `java.lang.Boolean`

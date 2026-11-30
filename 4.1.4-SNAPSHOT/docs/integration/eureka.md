@@ -23,6 +23,8 @@ First, you need a Eureka Server running. Here's a minimal setup:
 
 ### Dependencies[​](#dependencies "Direct link to Dependencies")
 
+Versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
+
 pom.xml
 
 ```
@@ -56,7 +58,7 @@ import org.springframework.cloud.netflix.eureka.server.EnableEurekaServer;
 
 public class EurekaServerApplication {
 
-	static void main(String[] args) {
+	public static void main(String[] args) {
 
 		SpringApplication.run(EurekaServerApplication.class, args);
 
@@ -90,6 +92,8 @@ eureka:
 ## Configuring Spring Boot Admin Server[​](#configuring-spring-boot-admin-server "Direct link to Configuring Spring Boot Admin Server")
 
 ### Add Dependencies[​](#add-dependencies "Direct link to Add Dependencies")
+
+Versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
 
 Add Eureka client to your Admin Server:
 
@@ -194,7 +198,7 @@ eureka:
 
     serviceUrl:
 
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_SERVICE_URL:http://localhost:8761}/eureka/
 
 
 
@@ -221,6 +225,8 @@ Applications only need Eureka Client - no Spring Boot Admin Client required!
 
 ### Add Dependencies[​](#add-dependencies-1 "Direct link to Add Dependencies")
 
+Versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
+
 pom.xml
 
 ```
@@ -231,6 +237,22 @@ pom.xml
     <groupId>org.springframework.cloud</groupId>
 
     <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-actuator</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-webmvc</artifactId>
 
 </dependency>
 ```
@@ -254,7 +276,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
 public class Application {
 
-	static void main(String[] args) {
+	public static void main(String[] args) {
 
 		SpringApplication.run(Application.class, args);
 
@@ -282,7 +304,7 @@ eureka:
 
     serviceUrl:
 
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_SERVICE_URL:http://localhost:8761}/eureka/
 
   instance:
 
@@ -416,7 +438,11 @@ eureka:
 
       service-url: https://my-app.example.com
 
-      management-url: http://internal-app:9090/actuator
+      management.address: internal-app
+
+      management.port: 9090
+
+      management.context-path: /actuator
 ```
 
 ### Prefer IP Address[​](#prefer-ip-address "Direct link to Prefer IP Address")
@@ -431,22 +457,6 @@ eureka:
   instance:
 
     preferIpAddress: true
-```
-
-On the Admin Server:
-
-application.yml
-
-```
-spring:
-
-  boot:
-
-    admin:
-
-      discovery:
-
-        instancePreferIp: true
 ```
 
 ## Filtering Services[​](#filtering-services "Direct link to Filtering Services")
@@ -469,12 +479,42 @@ spring:
         ignored-services: eureka,config-server,gateway
 ```
 
+### Filter by Metadata[​](#filter-by-metadata "Direct link to Filter by Metadata")
+
+Only register instances that carry certain metadata, or ignore instances by metadata:
+
+application.yml (Admin Server)
+
+```
+spring:
+
+  boot:
+
+    admin:
+
+      discovery:
+
+        services: my-app*
+
+        instances-metadata:
+
+          monitor: "true"
+
+        ignored-instances-metadata:
+
+          discoverable: "false"
+```
+
 ### Custom Instance Filter[​](#custom-instance-filter "Direct link to Custom Instance Filter")
 
 ```
-import de.codecentric.boot.admin.server.domain.values.Registration;
+import de.codecentric.boot.admin.server.domain.entities.Instance;
 
 import de.codecentric.boot.admin.server.services.InstanceFilter;
+
+
+
+import java.util.Locale;
 
 
 
@@ -494,13 +534,11 @@ public class InstanceFilterConfig {
 
 	public InstanceFilter customInstanceFilter() {
 
-		return registration -> {
+		return (Instance instance) -> {
 
-			String name = registration.getName();
+			String name = instance.getRegistration().getName().toLowerCase(Locale.ROOT);
 
 
-
-			// Don't monitor infrastructure services
 
 			if (name.startsWith("eureka") ||
 
@@ -514,9 +552,7 @@ public class InstanceFilterConfig {
 
 
 
-			// Only monitor services with specific metadata
-
-			String monitorable = registration.getMetadata().get("monitor");
+			String monitorable = instance.getRegistration().getMetadata().get("monitor");
 
 			return "true".equals(monitorable);
 
@@ -526,6 +562,8 @@ public class InstanceFilterConfig {
 
 }
 ```
+
+Eureka registers application names in upper case, so the example lower-cases the name before comparing.
 
 ## Health Check Configuration[​](#health-check-configuration "Direct link to Health Check Configuration")
 
@@ -656,6 +694,8 @@ services:
 
     environment:
 
+      - SERVER_PORT=8081
+
       - EUREKA_SERVICE_URL=http://eureka:8761
 
     depends_on:
@@ -694,9 +734,9 @@ eureka:
 
     metadata-map:
 
-      management.port: ${management.server.port}
+      management.port: ${management.server.port:${server.port:8080}}
 
-      management.context-path: ${management.server.base-path}
+      management.context-path: ${management.endpoints.web.base-path:/actuator}
 ```
 
 ### Health Check Failures[​](#health-check-failures "Direct link to Health Check Failures")
@@ -806,21 +846,25 @@ eureka:
 
    public InstanceFilter filter() {
 
-       return registration -> !registration.getName().startsWith("internal-");
+       return instance -> !instance.getRegistration().getName().toLowerCase(Locale.ROOT).startsWith("internal-");
 
    }
    ```
 
-7. **Configure Timeouts**: Prevent hanging requests
+7. **Configure Timeouts**: Prevent hanging requests (values in milliseconds, default 180000)
 
    ```
    eureka:
 
      client:
 
-       eureka-server-connect-timeout-seconds: 5
+       timeout:
 
-       eureka-server-read-timeout-seconds: 8
+         connect-timeout: 5000
+
+         connect-request-timeout: 5000
+
+         socket-timeout: 8000
    ```
 
 ## Complete Example[​](#complete-example "Direct link to Complete Example")

@@ -25,7 +25,7 @@ Spring Boot Admin utilizes several endpoints for accessing instance events via t
 ### Stream Events for a Specific Instance[​](#stream-events-for-a-specific-instance "Direct link to Stream Events for a Specific Instance")
 
 * **GET `/instances/{id}`** (with `Accept: text/event-stream`)
-* Streams events for a single instance, identified by its ID.
+* Streams the updated `Instance` snapshot (not the raw event) each time an event occurs for the instance identified by its ID.
 
 ## Available Events[​](#available-events "Direct link to Available Events")
 

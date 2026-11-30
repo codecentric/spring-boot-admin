@@ -10,7 +10,7 @@ The Spring Boot Admin Server can use Spring Clouds `DiscoveryClient` to discover
 
 ### Static Configuration using SimpleDiscoveryClient[​](#static-configuration-using-simplediscoveryclient "Direct link to Static Configuration using SimpleDiscoveryClient")
 
-Spring Cloud provides a `SimpleDiscoveryClient`. It allows you to specify client applications via static configuration:
+Spring Cloud provides a `SimpleDiscoveryClient`. It allows you to specify client applications via static configuration (versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions)):
 
 pom.xml
 

@@ -61,6 +61,8 @@ Access Consul UI at: `http://localhost:8500`
 
 ### Add Dependencies[​](#add-dependencies "Direct link to Add Dependencies")
 
+Versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
+
 pom.xml
 
 ```
@@ -195,6 +197,8 @@ spring:
 
 ### Add Dependencies[​](#add-dependencies-1 "Direct link to Add Dependencies")
 
+Versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
+
 pom.xml
 
 ```
@@ -203,6 +207,22 @@ pom.xml
     <groupId>org.springframework.cloud</groupId>
 
     <artifactId>spring-cloud-starter-consul-discovery</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-actuator</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-webmvc</artifactId>
 
 </dependency>
 ```
@@ -248,7 +268,7 @@ spring:
 
         metadata:
 
-          management-context-path: ${management.server.base-path:/actuator}
+          management-context-path: ${management.endpoints.web.base-path:/actuator}
 
           health-path: ${management.endpoints.web.path-mapping.health:health}
 
@@ -279,7 +299,7 @@ management:
 
 warning
 
-Consul **does not allow dots (`.`)** in metadata keys. Use dashes (`-`) or underscores (`_`) instead.
+Consul **does not allow dots (`.`)** in metadata keys. Use dashes (`-`) instead (underscores are not recognised).
 
 **Wrong**:
 
@@ -324,16 +344,12 @@ spring:
 
           user-password: ${spring.security.user.password}
 
-          tags-environment: production
-
-          tags-region: us-east-1
-
           team: platform
 ```
 
 ### Tags[​](#tags "Direct link to Tags")
 
-Consul supports tags for grouping:
+Consul supports tags for grouping. These are Consul-side tags and are not shown as Spring Boot Admin tags. Spring Boot Admin reads its tags only from metadata keys prefixed with `tags.`, which cannot be used with Consul because it does not allow dots in metadata keys (dotted keys only work for backends that allow them):
 
 application.yml
 
@@ -390,12 +406,32 @@ spring:
 
       discovery:
 
+        health-check-path: /management/health
+
         metadata:
 
           management-port: 9090
 
           management-context-path: /management
 ```
+
+With a separate management port, Spring Cloud Consul registers a second Consul service named `my-application-management`. The Admin Server would discover it as an additional application without `management-*` metadata and show it as a broken instance. Ignore it on the Admin Server:
+
+application.yml (Admin Server)
+
+```
+spring:
+
+  boot:
+
+    admin:
+
+      discovery:
+
+        ignored-services: "*-management"
+```
+
+Alternatively, disable the extra registration on the client with `spring.cloud.service-registry.auto-registration.register-management: false`. In that case the health check of the main service is built from the service port, so also set the check URL explicitly, e.g. `spring.cloud.consul.discovery.health-check-url: http://<host>:9090/management/health`.
 
 ### Custom Health Check Path[​](#custom-health-check-path "Direct link to Custom Health Check Path")
 
@@ -490,9 +526,7 @@ spring:
 
           enabled: true
 
-          ttl-value: 15
-
-          ttl-unit: s
+          ttl: 15s
 ```
 
 ## Service Filtering[​](#service-filtering "Direct link to Service Filtering")
@@ -515,38 +549,28 @@ spring:
 
 ### By Metadata[​](#by-metadata "Direct link to By Metadata")
 
+application.yml (Admin Server)
+
+```
+spring:
+
+  boot:
+
+    admin:
+
+      discovery:
+
+        instances-metadata:
+
+          monitor: "true"
+```
+
 ```
 @Bean
 
 public InstanceFilter consulInstanceFilter() {
 
-    return registration -> {
-
-        // Only monitor services with 'monitor' tag
-
-        Map<String, String> metadata = registration.getMetadata();
-
-        return "true".equals(metadata.get("monitor"));
-
-    };
-
-}
-```
-
-### By Tags[​](#by-tags "Direct link to By Tags")
-
-```
-@Bean
-
-public InstanceFilter tagBasedFilter() {
-
-    return registration -> {
-
-        String tags = registration.getMetadata().get("tags");
-
-        return tags != null && tags.contains("production");
-
-    };
+    return instance -> "true".equals(instance.getRegistration().getMetadata().get("monitor"));
 
 }
 ```
@@ -592,13 +616,15 @@ spring:
 
       tls:
 
-        enabled: true
+        key-store-instance-type: PKCS12
 
-        cert-path: /path/to/cert.pem
+        key-store-path: /path/to/keystore.p12
 
-        key-path: /path/to/key.pem
+        key-store-password: ${KEY_STORE_PASSWORD}
 
-        ca-cert-path: /path/to/ca.pem
+        certificate-path: /path/to/ca.pem
+
+        certificate-password: ${CERTIFICATE_PASSWORD}
 ```
 
 ## Docker Compose Example[​](#docker-compose-example "Direct link to Docker Compose Example")
@@ -653,6 +679,8 @@ services:
       - "8081:8081"
 
     environment:
+
+      - SERVER_PORT=8081
 
       - SPRING_CLOUD_CONSUL_HOST=consul
 

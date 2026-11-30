@@ -2,6 +2,54 @@
 
 Spring Boot Admin integrates seamlessly with various service discovery solutions and clustering technologies. This section covers how to set up and configure these integrations.
 
+## Dependency Versions[​](#dependency-versions "Direct link to Dependency Versions")
+
+The dependency snippets in this section omit versions. Import the Spring Cloud BOM and the Spring Boot Admin BOM in your `pom.xml` so that the `spring-cloud-starter-*` and `spring-boot-admin-starter-*` artifacts are resolved consistently:
+
+pom.xml
+
+```
+<dependencyManagement>
+
+    <dependencies>
+
+        <dependency>
+
+            <groupId>org.springframework.cloud</groupId>
+
+            <artifactId>spring-cloud-dependencies</artifactId>
+
+            <version>2025.1.5</version>
+
+            <type>pom</type>
+
+            <scope>import</scope>
+
+        </dependency>
+
+        <dependency>
+
+            <groupId>de.codecentric</groupId>
+
+            <artifactId>spring-boot-admin-dependencies</artifactId>
+
+            <version>4.1.4-SNAPSHOT</version>
+
+            <type>pom</type>
+
+            <scope>import</scope>
+
+        </dependency>
+
+    </dependencies>
+
+</dependencyManagement>
+```
+
+Unversioned `spring-boot-starter-*` and `hazelcast` artifacts are managed by the Spring Boot parent/BOM, which the two BOMs above do not provide.
+
+Use the Spring Cloud release train that matches your Spring Boot version.
+
 ## Service Discovery[​](#service-discovery "Direct link to Service Discovery")
 
 Instead of using the Spring Boot Admin Client library, you can leverage Spring Cloud Discovery services to automatically register applications:

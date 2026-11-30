@@ -57,6 +57,10 @@ This provides:
 * HTTP Basic authentication for API
 * Single user with username `admin`
 
+warning
+
+This setup is only suitable for a quick look and does not support client registration or the full UI. Spring Boot's default filter chain enforces CSRF protection without issuing the `XSRF-TOKEN` cookie that the UI reads, so UI `POST` requests and logout fail with `403 Forbidden`, and clients cannot register via `POST /instances`. Use the [Complete Security Configuration](#complete-security-configuration) instead.
+
 ### 3. Access the UI[​](#3-access-the-ui "Direct link to 3. Access the UI")
 
 Navigate to `http://localhost:8080`, and you'll be redirected to the login page.
@@ -76,7 +80,7 @@ import java.util.UUID;
 
 
 
-import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.context.annotation.Bean;
 
@@ -178,13 +182,19 @@ public class SecurityConfig {
 
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-                    .matcher(adminServer.path("/actuator/info")))
+                    .matcher("/actuator/info"))
 
                 .permitAll()
 
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-                    .matcher(adminServer.path("/actuator/health")))
+                    .matcher("/actuator/health"))
+
+                .permitAll()
+
+                // Async dispatches are already authorized (spring-security#11027)
+
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
 
                 .permitAll()
 
@@ -244,7 +254,7 @@ public class SecurityConfig {
 
                     PathPatternRequestMatcher.withDefaults()
 
-                        .matcher(adminServer.path("/actuator/**"))
+                        .matcher("/actuator/**")
 
                 )
 
@@ -415,7 +425,7 @@ Adjust security matchers:
 .permitAll()
 ```
 
-The `adminServer.path()` method handles context path automatically.
+The `adminServer.path()` method prepends the context path to Spring Boot Admin's own paths (`/assets`, `/login`, `/logout`, `/instances`, ...). It does not apply to the Admin Server's own actuator: `spring.boot.admin.context-path` does not move Spring Boot's actuator base path, so match it with plain `"/actuator/**"` (or adapt it if you set `management.endpoints.web.base-path` or `server.servlet.context-path`).
 
 ### Remember-Me[​](#remember-me "Direct link to Remember-Me")
 
@@ -565,52 +575,30 @@ CREATE UNIQUE INDEX ix_auth_username ON authorities (username, authority);
 
 ### LDAP Authentication[​](#ldap-authentication "Direct link to LDAP Authentication")
 
-Authenticate against an LDAP server:
+Authenticate against an LDAP server. Add `spring-boot-starter-ldap` and `org.springframework.security:spring-security-ldap` (which provides `BindAuthenticator` and `DefaultSpringSecurityContextSource`; `spring-boot-starter-ldap` does not include it) and keep the `SecurityFilterChain` of the [complete configuration](#complete-security-configuration), including its CSRF handling, with the changes described below. With the properties below, Spring Boot's `LdapAutoConfiguration` creates a `ContextSource` for your LDAP server, which the `AuthenticationManager` uses to bind users:
 
 ```
-@Bean
+<dependency>
 
-public SecurityFilterChain filterChain(HttpSecurity http,
+    <groupId>org.springframework.boot</groupId>
 
-                                       AdminServerProperties adminServer) throws Exception {
+    <artifactId>spring-boot-starter-ldap</artifactId>
 
-    http
+</dependency>
 
-        .authorizeHttpRequests(/* ... */)
+<dependency>
 
-        .formLogin(/* ... */)
+    <groupId>org.springframework.security</groupId>
 
-        .logout(/* ... */)
+    <artifactId>spring-security-ldap</artifactId>
 
-        .httpBasic(Customizer.withDefaults());
+</dependency>
+```
 
-
-
-    return http.build();
-
-}
-
-
-
+```
 @Configuration
 
 public static class LdapConfig {
-
-
-
-    @Bean
-
-    public EmbeddedLdapServerContextSourceFactoryBean contextSourceFactoryBean() {
-
-        EmbeddedLdapServerContextSourceFactoryBean factory =
-
-            new EmbeddedLdapServerContextSourceFactoryBean();
-
-        factory.setPort(8389);
-
-        return factory;
-
-    }
 
 
 
@@ -624,14 +612,36 @@ public static class LdapConfig {
 
         factory.setUserDnPatterns("uid={0},ou=people");
 
-        factory.setUserDetailsContextMapper(new PersonContextMapper());
-
         return factory.createAuthenticationManager();
 
     }
 
 }
 ```
+
+`LdapBindAuthenticationManagerFactory` is in `org.springframework.security.config.ldap` and `BaseLdapPathContextSource` is in `org.springframework.ldap.core.support`. Adapt the user DN pattern to your directory layout.
+
+Spring Security only falls back to an `AuthenticationManager` bean when no `UserDetailsService` or `AuthenticationProvider` bean defines the global `AuthenticationManager`. To be independent of that, pass it to the chain of the complete configuration explicitly and inject it into the `filterChain` method:
+
+```
+@Bean
+
+public SecurityFilterChain filterChain(HttpSecurity http,
+
+                                       AdminServerProperties adminServer,
+
+                                       AuthenticationManager ldapAuthManager) throws Exception {
+
+    http.authenticationManager(ldapAuthManager);
+
+    // ... authorizeHttpRequests, formLogin, logout, httpBasic and csrf as in the complete configuration
+
+    return http.build();
+
+}
+```
+
+Do not keep the in-memory `userDetailsService` bean of the complete configuration alongside the LDAP variant. Without `http.authenticationManager(...)`, a single `UserDetailsService` bean defines Spring Security's global `AuthenticationManager`, which authenticates against it, and the LDAP `AuthenticationManager` bean is silently ignored. Remove the `rememberMe(...)` block as well: remember-me needs a `UserDetailsService`, and without one `http.build()` fails with an `IllegalStateException`. To keep remember-me, configure it with an LDAP-backed service via `rememberMe(r -> r.userDetailsService(...))`, for example an `LdapUserDetailsService`. Spring Boot Admin Clients that register with HTTP Basic must then exist in LDAP too.
 
 **Configuration**:
 
@@ -647,6 +657,24 @@ spring:
     username: cn=admin,dc=company,dc=com
 
     password: ${LDAP_PASSWORD}
+```
+
+For local development and tests, you can instead start an embedded LDAP server (requires `com.unboundid:unboundid-ldapsdk` on the classpath). Define this bean **instead of** relying on `spring.ldap.*`; the `spring.ldap.*` properties are then not used:
+
+```
+@Bean
+
+public EmbeddedLdapServerContextSourceFactoryBean contextSourceFactoryBean() {
+
+    EmbeddedLdapServerContextSourceFactoryBean factory =
+
+        new EmbeddedLdapServerContextSourceFactoryBean();
+
+    factory.setPort(8389);
+
+    return factory;
+
+}
 ```
 
 ### OAuth2 / OIDC[​](#oauth2--oidc "Direct link to OAuth2 / OIDC")
@@ -697,7 +725,7 @@ spring:
             issuer-uri: https://keycloak.company.com/realms/main
 ```
 
-**Security Configuration**:
+**Security Configuration** (`jakarta.servlet.DispatcherType` must be imported, in addition to the imports of the [complete configuration](#complete-security-configuration)):
 
 ```
 @Bean
@@ -715,6 +743,10 @@ public SecurityFilterChain filterChain(HttpSecurity http,
                 .matcher(adminServer.path("/assets/**")))
 
             .permitAll()
+
+            // Async dispatches are already authorized (spring-security#11027)
+
+            .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 
             .anyRequest().authenticated()
 
@@ -754,7 +786,7 @@ public SecurityFilterChain filterChain(HttpSecurity http,
 
                 PathPatternRequestMatcher.withDefaults()
 
-                    .matcher(adminServer.path("/actuator/**"))
+                    .matcher("/actuator/**")
 
             )
 
@@ -774,9 +806,9 @@ public SecurityFilterChain filterChain(HttpSecurity http,
 
 
 
-// Spring Boot's UserDetailsServiceAutoConfiguration backs off once a
+// With oauth2-client on the classpath, Spring Boot only creates its default in-memory
 
-// ClientRegistrationRepository exists, so spring.security.user.* is ignored.
+// user if spring.security.user.name or .password is set explicitly.
 
 // Define the Basic-auth user for registering clients explicitly.
 
@@ -811,17 +843,21 @@ warning
 
 Do not set `oauth2Login(oauth2 -> oauth2.loginPage(adminServer.path("/login")))`: `/login` is Spring Boot Admin's local username/password form and has no link to your identity provider.
 
-Keep `httpBasic()` and the `userDetailsService` bean, otherwise Spring Boot Admin Clients cannot register with their Basic credentials: with OAuth2 on the classpath, Spring Boot no longer creates a user from `spring.security.user.*`. Keep the CSRF exemptions for `POST /instances`, `DELETE /instances/*` and `/actuator/**`, otherwise client registration is rejected with `403` (or `401` when the error page itself requires authentication). See [CSRF Protection](/4.1.4-SNAPSHOT/docs/security/csrf-protection.md).
+Keep `httpBasic()` and the `userDetailsService` bean, otherwise Spring Boot Admin Clients cannot register with their Basic credentials: with OAuth2 on the classpath, Spring Boot only creates its default in-memory user if `spring.security.user.name` or `spring.security.user.password` is set explicitly. The explicit `UserDetailsService` bean above does not depend on that. Keep the CSRF exemptions for `POST /instances`, `DELETE /instances/*` and `/actuator/**`, otherwise client registration is rejected with `403` (or `401` when the error page itself requires authentication). See [CSRF Protection](/4.1.4-SNAPSHOT/docs/security/csrf-protection.md).
 
 note
 
-Browser requests (`Accept: text/html`) are redirected to the identity provider. Requests without `Accept: text/html`, such as plain `curl` or XHR calls, get `401` by design. When a UI session expires, the UI redirects to `login` relative to the Admin Server's context path. Without a context path this is Spring Security's generated `/login` page, which links to the identity provider. With `spring.boot.admin.context-path` set, it is Spring Boot Admin's own login form instead; users then need to reload the UI to be redirected to the identity provider.
+Browser requests (`Accept: text/html`) are redirected to the identity provider. Requests without `Accept: text/html`, such as plain `curl` or XHR calls, get `401` by design. When a UI session expires, the UI redirects to `login` relative to the Admin Server's context path. Without a context path this is Spring Security's generated `/login` page, which links to the identity provider. With `spring.boot.admin.context-path` set, the target is `<context-path>/login`, which Spring Security's generated login page does not serve (it only matches `/login`). The snippet above does not permit this path, so the request is handled like any other unauthenticated request and, for browsers, is redirected to the identity provider. Spring Boot Admin's own login form is not shown, because it is not permitted by this chain.
 
 ***
 
 ## Role-Based Access Control[​](#role-based-access-control "Direct link to Role-Based Access Control")
 
-Restrict access by roles:
+Restrict access by roles. The example uses `java.util.List` and `org.springframework.http.HttpMethod` in addition to the imports of the complete configuration above. Rules are evaluated in order, so the most specific rules come first: `USER` is read-only, while `ADMIN` may also send state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) through the actuator proxy (`/instances/*/actuator/**` and `/applications/*/actuator/**`). Endpoints that expose sensitive data (`logfile`, `heapdump`, `threaddump`, `env`, `configprops`, including sub-paths such as `env/{name}` and `configprops/{prefix}`) are restricted to `ADMIN` even for `GET`.
+
+note
+
+The whole Jolokia / MBeans view requires `ADMIN` with these rules. The UI loads the MBean tree with `GET /instances/*/actuator/jolokia/list` and reads and writes MBean attributes and invokes operations with `POST` requests to `/instances/*/actuator/jolokia`. Both are blocked for `USER`, who receives `403`. `GET` requests to `*/actuator/jolokia/**` (e.g. `jolokia/read/java.lang:type=Runtime/...`) can expose system properties and environment data, so they are restricted to `ADMIN`. Permitting only `POST` for `USER` is not enough, because the tree load would still fail. Granting `USER` access to the view would require permitting both `GET */actuator/jolokia/list` and `POST */actuator/jolokia` before the ADMIN-only rules, and it would let `USER` write MBean attributes and invoke MBean operations.
 
 ```
 @Bean
@@ -830,45 +866,165 @@ public SecurityFilterChain filterChain(HttpSecurity http,
 
                                        AdminServerProperties adminServer) throws Exception {
 
-    http.authorizeHttpRequests(auth -> auth
+    http.authorizeHttpRequests(auth -> {
 
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+            auth.requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-                .matcher(adminServer.path("/assets/**")))
+                    .matcher(adminServer.path("/assets/**")))
 
-            .permitAll()
+                .permitAll()
 
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-                .matcher(adminServer.path("/login")))
+                    .matcher(adminServer.path("/login")))
 
-            .permitAll()
+                .permitAll()
 
-            // Only ADMIN can delete instances
+                // Async dispatches are already authorized (spring-security#11027)
 
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 
-                .matcher(DELETE, adminServer.path("/instances/*")))
+                // Registering clients (role CLIENT) register and deregister themselves
 
-            .hasRole("ADMIN")
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-            // Only ADMIN can access logfile endpoint
+                    .matcher(POST, adminServer.path("/instances")))
 
-            .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                .hasAnyRole("CLIENT", "ADMIN")
 
-                .matcher(adminServer.path("/instances/*/actuator/logfile")))
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-            .hasRole("ADMIN")
+                    .matcher(DELETE, adminServer.path("/instances/*")))
 
-            // USER and ADMIN can view everything else
+                .hasAnyRole("CLIENT", "ADMIN")
 
-            .anyRequest().hasAnyRole("USER", "ADMIN")
+                // Only ADMIN can access sensitive endpoints (per instance and per application)
 
-        )
+                .requestMatchers(
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/instances/*/actuator/logfile")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/applications/*/actuator/logfile")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/instances/*/actuator/heapdump")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/applications/*/actuator/heapdump")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/instances/*/actuator/threaddump")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/applications/*/actuator/threaddump")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/instances/*/actuator/env/**")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/applications/*/actuator/env/**")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/instances/*/actuator/configprops/**")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(adminServer.path("/applications/*/actuator/configprops/**")))
+
+                .hasRole("ADMIN")
+
+                // Jolokia read requests can expose system properties and environment data
+
+                .requestMatchers(
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(HttpMethod.GET, adminServer.path("/instances/*/actuator/jolokia/**")),
+
+                    PathPatternRequestMatcher.withDefaults()
+
+                        .matcher(HttpMethod.GET, adminServer.path("/applications/*/actuator/jolokia/**")))
+
+                .hasRole("ADMIN")
+
+                // Only ADMIN can unregister all instances of an application
+
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+
+                    .matcher(DELETE, adminServer.path("/applications/*")))
+
+                .hasRole("ADMIN");
+
+            // Only ADMIN can send state-changing requests through the actuator proxy
+
+            for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PUT,
+
+                    HttpMethod.PATCH, HttpMethod.DELETE)) {
+
+                auth.requestMatchers(
+
+                        PathPatternRequestMatcher.withDefaults()
+
+                            .matcher(method, adminServer.path("/instances/*/actuator/**")),
+
+                        PathPatternRequestMatcher.withDefaults()
+
+                            .matcher(method, adminServer.path("/applications/*/actuator/**")))
+
+                    .hasRole("ADMIN");
+
+            }
+
+            // USER and ADMIN can view everything else (read-only, except the MBean attribute view, see note above)
+
+            auth.anyRequest().hasAnyRole("USER", "ADMIN");
+
+        })
 
         .formLogin(formLogin -> formLogin.loginPage(adminServer.path("/login")))
 
         .httpBasic(Customizer.withDefaults());
+
+
+
+    // CustomCsrfFilter: see "Custom CSRF Filter" above
+
+    http.addFilterAfter(new CustomCsrfFilter(), BasicAuthenticationFilter.class)
+
+        .csrf(csrf -> csrf
+
+            .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+
+            .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+
+            .ignoringRequestMatchers(
+
+                PathPatternRequestMatcher.withDefaults()
+
+                    .matcher(POST, adminServer.path("/instances")),
+
+                PathPatternRequestMatcher.withDefaults()
+
+                    .matcher(DELETE, adminServer.path("/instances/*")),
+
+                PathPatternRequestMatcher.withDefaults()
+
+                    .matcher("/actuator/**")
+
+            )
+
+        );
 
 
 
@@ -908,10 +1064,24 @@ public InMemoryUserDetailsManager userDetailsService(PasswordEncoder encoder) {
 
 
 
-    return new InMemoryUserDetailsManager(admin, viewer);
+    UserDetails client = User.builder()
+
+        .username("client")
+
+        .password(encoder.encode(System.getenv("SBA_CLIENT_PASSWORD")))
+
+        .roles("CLIENT")
+
+        .build();
+
+
+
+    return new InMemoryUserDetailsManager(admin, viewer, client);
 
 }
 ```
+
+The `CLIENT` user is meant for Spring Boot Admin Clients registering with the server (`POST /instances`, `DELETE /instances/*`). It cannot use the UI or the actuator proxy.
 
 ***
 
@@ -1065,62 +1235,46 @@ spring:
 
 Add security headers to protect against common attacks:
 
+Add the following `headers(...)` customization to the `SecurityFilterChain` bean of your existing security configuration (do not declare a second chain with only headers, as it would not authenticate any request):
+
 ```
-@Bean
+http.headers(headers -> headers
 
-public SecurityFilterChain filterChain(HttpSecurity http,
+    // Content Security Policy
 
-                                       AdminServerProperties adminServer) throws Exception {
+    .contentSecurityPolicy(csp -> csp
 
-    http
+        .policyDirectives("default-src 'self'; " +
 
-        .headers(headers -> headers
+            "script-src 'self' 'unsafe-inline'; " +
 
-            // Content Security Policy
+            "style-src 'self' 'unsafe-inline'; " +
 
-            .contentSecurityPolicy(csp -> csp
+            "img-src 'self' data:; " +
 
-                .policyDirectives("default-src 'self'; " +
+            "font-src 'self' data:")
 
-                    "script-src 'self' 'unsafe-inline'; " +
+    )
 
-                    "style-src 'self' 'unsafe-inline'; " +
+    // Frame options
 
-                    "img-src 'self' data:; " +
+    .frameOptions(frame -> frame.sameOrigin())
 
-                    "font-src 'self' data:")
+    // XSS protection
 
-            )
+    .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
 
-            // Frame options
+    // HSTS
 
-            .frameOptions(frame -> frame.sameOrigin())
+    .httpStrictTransportSecurity(hsts -> hsts
 
-            // XSS protection
+        .includeSubDomains(true)
 
-            .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
+        .maxAgeInSeconds(31536000)
 
-            // HSTS
+    )
 
-            .httpStrictTransportSecurity(hsts -> hsts
-
-                .includeSubDomains(true)
-
-                .maxAgeInSeconds(31536000)
-
-            )
-
-        );
-
-
-
-    // Other configurations...
-
-
-
-    return http.build();
-
-}
+);
 ```
 
 ***
@@ -1243,7 +1397,7 @@ public InMemoryUserDetailsManager userDetailsService(PasswordEncoder encoder) {
 **Solution**: Use HTTP Basic authentication:
 
 ```
-curl -u admin:password http://localhost:8080/instances
+curl -u admin:password -H 'Accept: application/json' http://localhost:8080/instances
 ```
 
 ***
@@ -1258,6 +1412,8 @@ package com.example.admin;
 import java.util.UUID;
 
 
+
+import jakarta.servlet.DispatcherType;
 
 import org.springframework.context.annotation.Bean;
 
@@ -1355,13 +1511,17 @@ public class AdminServerConfig {
 
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-                    .matcher(adminServer.path("/actuator/info")))
+                    .matcher("/actuator/info"))
 
                 .permitAll()
 
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
 
-                    .matcher(adminServer.path("/actuator/health")))
+                    .matcher("/actuator/health"))
+
+                .permitAll()
+
+                .dispatcherTypeMatchers(DispatcherType.ASYNC)
 
                 .permitAll()
 
@@ -1407,7 +1567,7 @@ public class AdminServerConfig {
 
                     PathPatternRequestMatcher.withDefaults()
 
-                        .matcher(adminServer.path("/actuator/**"))
+                        .matcher("/actuator/**")
 
                 )
 

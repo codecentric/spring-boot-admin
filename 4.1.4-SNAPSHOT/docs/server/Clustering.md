@@ -1,13 +1,15 @@
 # Clustering
 
-Spring Boot Admin Server supports cluster replication via Hazelcast. It is automatically enabled when a `HazelcastConfig`- or `HazelcastInstance`-Bean is present. You can also configure the Hazelcast instance to be persistent, to keep the status over restarts. Also have a look at the [Spring Boot support for Hazelcast](http://docs.spring.io/spring-boot/docs/current-SNAPSHOT/reference/htmlsingle/#boot-features-hazelcast/).
+Spring Boot Admin Server supports cluster replication via Hazelcast. It is automatically enabled when exactly one `HazelcastInstance` bean is present (for example, created by Spring Boot's Hazelcast auto-configuration from a `com.hazelcast.config.Config` bean). If the application context contains more than one `HazelcastInstance`, the auto-configuration backs off. You can also configure the Hazelcast instance to be persistent, to keep the status over restarts. Also have a look at the [Spring Boot support for Hazelcast](https://docs.spring.io/spring-boot/reference/io/hazelcast.html).
 
 When using clustering, Spring Boot Admin Events and Notifications are replicated across the members in the cluster. The event store, sent-notifications map, and notification-filters map can be disabled independently with `spring.boot.admin.hazelcast.event-store-enabled=false`, `spring.boot.admin.hazelcast.sent-notifications-enabled=false`, and `spring.boot.admin.hazelcast.notification-filters-enabled=false`, respectively. All three are enabled by default for backward compatibility. The switches are evaluated at runtime, so they also work with AOT / native images:
 
 * If the event store is disabled, every node keeps its own events in memory.
 * If the sent-notifications map is disabled, notifications are not deduplicated across the cluster, so every node sends its own notifications.
 * If the notification-filters map is disabled, the `notificationFiltersMap` bean is a local map, and filters are not shared.
-* `spring.boot.admin.hazelcast.enabled=false` disables all three. The registered applications themselves are not replicated — each instance of Spring Boot Admin independently polls its own set of registered clients. This means each node monitors all applications, which may lead to increased load on the monitored services. If that is a concern, ensure that each application is registered with only one instance of Spring Boot Admin.
+* `spring.boot.admin.hazelcast.enabled=false` disables all three.
+
+The registered applications are not stored in a separate Hazelcast map. The state of every instance is rebuilt from the shared events, so each Spring Boot Admin node knows all registered applications, no matter on which node an application registered. Every node therefore also polls all registered applications for status and info. This means each monitored service receives requests from every node, which may lead to increased load on the monitored services.
 
 ![Architecture](/4.1.4-SNAPSHOT/assets/images/hazelcast-component-diagram-b537943d08d375e4794dd200b5bcde4c.png)
 
@@ -21,11 +23,19 @@ The following example shows a simple Hazelcast configuration, which should work 
 
 Keep in mind that Hazelcast has a lot of options to configure the network and discovery. Please refer to the [Hazelcast Documentation](https://docs.hazelcast.com/) for more details, as we do not offer any kind of support for Hazelcast itself. Also, this is just a basic example, you should adapt the configuration to your needs, especially regarding production readiness and network configuration.
 
-1. Add Hazelcast to your dependencies:
+1. Add Hazelcast to your dependencies. The Spring Boot starter creates the `HazelcastInstance` from your `Config` bean:
 
 pom.xml
 
 ```
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-hazelcast</artifactId>
+
+</dependency>
+
 <dependency>
 
     <groupId>com.hazelcast</groupId>

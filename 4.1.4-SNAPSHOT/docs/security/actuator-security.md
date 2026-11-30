@@ -60,6 +60,10 @@ management:
         include: "*"
 ```
 
+warning
+
+Spring Boot's default security chain keeps CSRF protection enabled, and the Admin Server only sends HTTP Basic credentials (no CSRF token) when it proxies requests to the client. `GET` requests work, but write operations from the UI (e.g. changing a log level via `POST /actuator/loggers/ROOT`, `POST /actuator/env`, `shutdown`) fail with `403 Forbidden` (`Invalid CSRF token`). To enable them, ignore CSRF for the actuator endpoints on the client, see [Write operations with CSRF](#write-operations-with-csrf).
+
 ### 2. Client: Share Credentials with Admin Server[​](#2-client-share-credentials-with-admin-server "Direct link to 2. Client: Share Credentials with Admin Server")
 
 Pass credentials via metadata:
@@ -84,23 +88,9 @@ spring:
             user.password: ${ACTUATOR_PASSWORD}
 ```
 
-### 3. Server: Enable Instance Authentication[​](#3-server-enable-instance-authentication "Direct link to 3. Server: Enable Instance Authentication")
+### 3. Server: Instance Authentication[​](#3-server-instance-authentication "Direct link to 3. Server: Instance Authentication")
 
-**application.yml**:
-
-```
-spring:
-
-  boot:
-
-    admin:
-
-      instance-auth:
-
-        enabled: true
-```
-
-The Admin Server will automatically use credentials from instance metadata to access actuator endpoints.
+No server configuration is needed for metadata credentials. The Admin Server automatically uses credentials from instance metadata to access actuator endpoints. `spring.boot.admin.instance-auth.enabled` defaults to `true` and only governs the property-based credentials (`default-user-name`, `default-password` and `service-map`); metadata credentials are used even if it is `false`.
 
 ***
 
@@ -158,16 +148,48 @@ management:
         include: health,info,metrics,env,loggers
 ```
 
-### Custom Security Configuration[​](#custom-security-configuration "Direct link to Custom Security Configuration")
+warning
 
-For more control, create a custom `SecurityFilterChain`:
+With only `spring.security.user`, Boot's default chain keeps CSRF enabled and the Admin Server sends Basic credentials without a CSRF token, so write operations from the UI on proxied actuator endpoints fail with `403 Forbidden` (`Invalid CSRF token`), while `GET` requests work.
+
+#### Write operations with CSRF[​](#write-operations-with-csrf "Direct link to Write operations with CSRF")
+
+Declaring your own `SecurityFilterChain` replaces Boot's default chain. A minimal chain that keeps the `spring.security.user` credentials and ignores CSRF for the actuator endpoints only:
+
+```
+@Bean
+
+public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+
+    http
+
+        .authorizeHttpRequests(auth -> auth
+
+            .requestMatchers(EndpointRequest.to("health")).permitAll()
+
+            .requestMatchers(EndpointRequest.toAnyEndpoint()).authenticated()
+
+            .anyRequest().authenticated()
+
+        )
+
+        .httpBasic(Customizer.withDefaults())
+
+        .csrf(csrf -> csrf.ignoringRequestMatchers(EndpointRequest.toAnyEndpoint()));
+
+    return http.build();
+
+}
+```
+
+`EndpointRequest` is `org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest`. The [Custom Security Configuration](#custom-security-configuration) below disables CSRF completely instead. For more control, create a custom `SecurityFilterChain`:
 
 ```
 package com.example.myservice;
 
 
 
-import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 
 import org.springframework.context.annotation.Bean;
 
@@ -331,6 +353,16 @@ public class ActuatorSecurityConfig {
 
     }
 
+
+
+    @Bean
+
+    public PasswordEncoder passwordEncoder() {
+
+        return new BCryptPasswordEncoder();
+
+    }
+
 }
 
 
@@ -441,11 +473,13 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
 
-                // No actuator endpoints on main port
+                .requestMatchers(EndpointRequest.toAnyEndpoint()).authenticated()
 
                 .anyRequest().permitAll()
 
             )
+
+            .httpBasic(Customizer.withDefaults())
 
             .csrf(csrf -> csrf.disable());
 
@@ -458,30 +492,21 @@ public class SecurityConfig {
 }
 ```
 
-On port 8081, actuator endpoints are secured with Spring Security's default security.
+Spring Boot's default security configuration backs off as soon as the application defines its own `SecurityFilterChain` bean. Actuator endpoints are therefore only protected if your chain requires authentication for them, as shown above (`EndpointRequest` is `org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest`). Verify that the endpoints on port 8081 really require credentials.
 
 ***
 
 ## Server Configuration[​](#server-configuration "Direct link to Server Configuration")
 
-### Enable Instance Authentication[​](#enable-instance-authentication "Direct link to Enable Instance Authentication")
-
-```
-spring:
-
-  boot:
-
-    admin:
-
-      instance-auth:
-
-        enabled: true
-```
+### Instance Authentication[​](#instance-authentication "Direct link to Instance Authentication")
 
 Admin Server will:
 
 1. Check instance metadata for `user.name` and `user.password`
-2. Use these credentials to access actuator endpoints via HTTP Basic
+2. If absent, use the credentials from `service-map` for the service name, then `default-user-name` and `default-password`
+3. Use these credentials to access actuator endpoints via HTTP Basic
+
+`spring.boot.admin.instance-auth.enabled` defaults to `true`. It only governs the property-based credentials (`default-user-name`, `default-password`, `service-map`); metadata credentials are used even if it is `false`.
 
 ### Default Credentials[​](#default-credentials "Direct link to Default Credentials")
 
@@ -568,6 +593,10 @@ spring:
 ***
 
 ## Credential Strategies[​](#credential-strategies "Direct link to Credential Strategies")
+
+note
+
+The client examples below that rely on Boot's default chain (`spring.security.user` only) have CSRF enabled, so UI write operations on proxied actuator endpoints fail; see [Write operations with CSRF](#write-operations-with-csrf).
 
 ### Strategy 1: Metadata (Recommended)[​](#strategy-1-metadata-recommended "Direct link to Strategy 1: Metadata (Recommended)")
 
@@ -782,7 +811,11 @@ spring:
         - ".*token$"
 
         - ".*credentials.*"
+
+        - ".*vcap_services$"
 ```
+
+Setting `metadata-keys-to-sanitize` replaces this list; it does not extend it. Always include all default patterns you still want, plus your own additions.
 
 Metadata `user.password` will appear as `******` in responses, but the server still uses it internally.
 
@@ -819,9 +852,9 @@ spring:
 
         metadata:
 
-          user.name: actuator
+          user-name: actuator
 
-          user.password: ${ACTUATOR_PASSWORD}
+          user-password: ${ACTUATOR_PASSWORD}
 ```
 
 **Kubernetes ConfigMap**:
@@ -1281,7 +1314,7 @@ management:
 1. Instance metadata contains credentials:
 
    ```
-   curl http://admin-server:8080/instances/{id} | jq '.metadata'
+   curl -u <user>:<password> -H 'Accept: application/json' http://admin-server:8080/instances/{id} | jq '.registration.metadata'
    ```
 
 2. Credentials match actuator configuration:
@@ -1356,7 +1389,19 @@ spring:
       metadata-keys-to-sanitize:
 
         - ".*password$"
+
+        - ".*secret$"
+
+        - ".*key$"
+
+        - ".*token$"
+
+        - ".*credentials.*"
+
+        - ".*vcap_services$"
 ```
+
+Setting this property replaces the defaults, so a list containing only `.*password$` leaves other keys unsanitized.
 
 This is working correctly if API responses show `******` for `user.password`, even though the server uses the real value internally.
 

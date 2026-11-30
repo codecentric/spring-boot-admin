@@ -9,7 +9,7 @@ With Hazelcast clustering:
 * Multiple Admin Server instances share event store
 * No single point of failure
 * Automatic synchronization across nodes
-* Distributed notifications
+* Distributed notifications: sent notifications are deduplicated across nodes, and notification filters can optionally be shared
 
 ## Architecture[​](#architecture "Direct link to Architecture")
 
@@ -19,13 +19,15 @@ With Hazelcast clustering:
 
 * **High Availability**: No single point of failure
 * **Scalability**: Add more Admin Server instances
-* **Shared State**: All servers see the same application state
+* **Shared State**: All servers share the instance events and notification state, so they all show the same registered applications
 * **Distributed Events**: Events propagated across cluster
 * **Simple Setup**: Minimal configuration required
 
 ## Setting Up Hazelcast[​](#setting-up-hazelcast "Direct link to Setting Up Hazelcast")
 
 ### Add Dependencies[​](#add-dependencies "Direct link to Add Dependencies")
+
+The Spring Boot Admin version is managed by the BOM described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
 
 pom.xml
 
@@ -68,6 +70,8 @@ pom.xml
 ```
 
 `spring-boot-starter-hazelcast` is declared as an optional dependency of `spring-boot-admin-server`, so it is not pulled in transitively by `spring-boot-admin-starter-server`. Without it, Spring Boot does not auto-configure a `HazelcastInstance` and the Admin Server nodes do not form a cluster.
+
+The dependency list above uses the reactive stack (`spring-boot-starter-webflux`). Spring Session with Hazelcast (see [Session Persistence](#session-persistence)) is only available on the servlet stack with `spring-boot-starter-webmvc`, as used by the Hazelcast sample.
 
 ### Configure Hazelcast[​](#configure-hazelcast "Direct link to Configure Hazelcast")
 
@@ -225,6 +229,24 @@ When the event-store map is disabled, Spring Boot Admin uses its in-memory event
 
 When the sent-notifications map is disabled, notifications are not deduplicated across the cluster, so every node sends its own notifications. When the notification-filters map is disabled, the `notificationFiltersMap` bean is a local map, and filters are not shared. All switches are evaluated at runtime and work with AOT.
 
+The notification-filters map is only exposed as the bean `notificationFiltersMap`. Nothing uses it unless your application builds a `FilteringNotifier` with it, as described in [Sharing notification filters](/4.1.4-SNAPSHOT/docs/server/Clustering.md#sharing-notification-filters):
+
+```
+@Bean
+
+@Primary
+
+public FilteringNotifier filteringNotifier(@Qualifier("mailNotifier") Notifier delegate,
+
+        InstanceRepository repository,
+
+        @Qualifier("notificationFiltersMap") ConcurrentMap<String, NotificationFilter> filters) {
+
+    return new FilteringNotifier(delegate, repository, filters);
+
+}
+```
+
 These switches apply to Spring Boot Admin's auto-configured beans. If you declare your own `InstanceEventStore` bean, it replaces the auto-configured event store, so `event-store-enabled` no longer selects between the Hazelcast and in-memory stores. A `Config` bean alone does not disable these switches.
 
 ## Network Configuration[​](#network-configuration "Direct link to Network Configuration")
@@ -283,17 +305,7 @@ For a Hazelcast YAML configuration file, put the member list under Hazelcast's `
 
 ### Kubernetes[​](#kubernetes "Direct link to Kubernetes")
 
-For Kubernetes deployments:
-
-```
-<dependency>
-
-    <groupId>com.hazelcast</groupId>
-
-    <artifactId>hazelcast-kubernetes</artifactId>
-
-</dependency>
-```
+For Kubernetes deployments, no additional dependency is required. The Kubernetes discovery support (`com.hazelcast.kubernetes.*`, `KubernetesConfig`) is part of the `hazelcast` artifact since Hazelcast 5.x.
 
 ```
 config.getNetworkConfig()
@@ -363,6 +375,8 @@ This setting applies to the auto-configured Hazelcast and in-memory event stores
 
 ### Load Balancer Configuration[​](#load-balancer-configuration "Direct link to Load Balancer Configuration")
 
+Save this as `nginx.conf` next to the Compose file below. It is mounted as `/etc/nginx/conf.d/default.conf`, which nginx includes inside its `http {}` block.
+
 ```
 upstream spring_boot_admin {
 
@@ -390,6 +404,12 @@ server {
 
         proxy_pass http://spring_boot_admin;
 
+        proxy_http_version 1.1;
+
+        proxy_buffering off;
+
+        proxy_read_timeout 1h;
+
         proxy_set_header Host $host;
 
         proxy_set_header X-Real-IP $remote_addr;
@@ -403,9 +423,11 @@ server {
 }
 ```
 
+The UI relies on Server-Sent Events streams, which need `proxy_buffering off`, `proxy_http_version 1.1` and a long `proxy_read_timeout`.
+
 ### Session Persistence[​](#session-persistence "Direct link to Session Persistence")
 
-Use sticky sessions for the UI:
+Use sticky sessions for the UI. This works with both the reactive and the servlet stack:
 
 ```
 upstream spring_boot_admin {
@@ -419,19 +441,45 @@ upstream spring_boot_admin {
 }
 ```
 
-Or use Spring Session:
+Alternatively, on the servlet stack only, use Spring Session. This requires `spring-boot-starter-webmvc` and Spring Security instead of `spring-boot-starter-webflux`, plus the `hazelcast-spring-session` library (version 4.x for Spring Boot 4):
 
 ```
 <dependency>
 
-    <groupId>org.springframework.session</groupId>
+    <groupId>org.springframework.boot</groupId>
 
-    <artifactId>spring-session-hazelcast</artifactId>
+    <artifactId>spring-boot-starter-webmvc</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-security</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>com.hazelcast.spring</groupId>
+
+    <artifactId>hazelcast-spring-session</artifactId>
+
+    <version>4.0.0</version>
 
 </dependency>
 ```
 
+Add `@EnableHazelcastHttpSession` to a `@Configuration` class:
+
 ```
+import com.hazelcast.spring.session.config.annotation.web.http.EnableHazelcastHttpSession;
+
+import org.springframework.context.annotation.Configuration;
+
+
+
 @EnableHazelcastHttpSession
 
 @Configuration
@@ -443,15 +491,37 @@ public class SessionConfig {
 }
 ```
 
+With an embedded Hazelcast member, the session serialization configuration must be applied to the `Config` **before** the instance is created, otherwise session data cannot be deserialized. Add it to the existing `Config` bean:
+
+```
+import com.hazelcast.config.Config;
+
+import com.hazelcast.spring.session.HazelcastSessionConfiguration;
+
+
+
+@Bean
+
+public Config hazelcastConfig() {
+
+    Config config = new Config();
+
+    // ... existing configuration ...
+
+    HazelcastSessionConfiguration.applySerializationConfig(config);
+
+    return config;
+
+}
+```
+
+An index on `HazelcastIndexedSessionRepository.PRINCIPAL_NAME_ATTRIBUTE` for the session map (from `com.hazelcast.spring.session`) is optional.
+
 ## Docker Compose Example[​](#docker-compose-example "Direct link to Docker Compose Example")
 
 docker-compose.yml
 
 ```
-version: '3'
-
-
-
 services:
 
   admin1:
@@ -506,7 +576,7 @@ services:
 
     volumes:
 
-      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf
 
     depends_on:
 
@@ -611,22 +681,24 @@ mapConfig.setMergePolicyConfig(new MergePolicyConfig(
 
 ### Performance Issues[​](#performance-issues "Direct link to Performance Issues")
 
-1. **Increase backup count**:
+1. **Use async backups** (lower write latency, at the cost of weaker durability):
 
    ```
-   mapConfig.setBackupCount(2);
+   mapConfig.setBackupCount(0).setAsyncBackupCount(1);
    ```
 
-2. **Use async backups**:
+2. **Reduce the number of synchronous backups** if losing events on a member failure is acceptable. Every synchronous backup adds latency to each write:
 
    ```
-   mapConfig.setAsyncBackupCount(1);
+   mapConfig.setBackupCount(1);
    ```
 
-3. **Monitor map size**:
+3. **Limit the event history** with `spring.boot.admin.event-store.max-log-size-per-aggregate`.
+
+4. **Monitor map size**:
 
    ```
-   IMap map = hazelcastInstance.getMap("spring-boot-admin-event-store");
+   IMap<?, ?> map = hazelcastInstance.getMap("spring-boot-admin-event-store");
 
    log.info("Map size: {}", map.size());
    ```
@@ -644,14 +716,14 @@ mapConfig.setMergePolicyConfig(new MergePolicyConfig(
 3. **Set Event Store Limits**:
 
    ```
-   new HazelcastEventStore(500, map);  // Reasonable limit
+   spring.boot.admin.event-store.max-log-size-per-aggregate: 500
    ```
 
 4. **Monitor Cluster Health**: Use Management Center or JMX
 
 5. **Use Load Balancer**: Distribute traffic across servers
 
-6. **Enable Session Persistence**: For seamless failover
+6. **Enable Session Persistence**: Use sticky sessions, or Spring Session on the servlet stack, for seamless failover
 
 7. **Configure Network Properly**: Especially in Kubernetes/Docker
 

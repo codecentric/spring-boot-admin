@@ -24,7 +24,7 @@ brew install zookeeper
 
 # Linux
 
-wget https://downloads.apache.org/zookeeper/zookeeper-3.8.3/apache-zookeeper-3.8.3-bin.tar.gz
+wget https://archive.apache.org/dist/zookeeper/zookeeper-3.8.3/apache-zookeeper-3.8.3-bin.tar.gz
 
 tar -xzf apache-zookeeper-3.8.3-bin.tar.gz
 
@@ -34,7 +34,7 @@ cd apache-zookeeper-3.8.3-bin
 
 # Docker
 
-docker run -d --name zookeeper -p 2181:2181 zookeeper:latest
+docker run -d --name zookeeper -p 2181:2181 -e ZOO_4LW_COMMANDS_WHITELIST=ruok,mntr zookeeper:latest
 ```
 
 ### Start Zookeeper[​](#start-zookeeper "Direct link to Start Zookeeper")
@@ -51,7 +51,7 @@ zkServer start
 docker start zookeeper
 ```
 
-Verify Zookeeper is running:
+Verify Zookeeper is running. Four-letter commands are disabled by default; enable them with `4lw.commands.whitelist=ruok,mntr` in `zoo.cfg` (or `ZOO_4LW_COMMANDS_WHITELIST=ruok,mntr` for Docker, as above):
 
 ```
 echo ruok | nc localhost 2181
@@ -62,6 +62,8 @@ echo ruok | nc localhost 2181
 ## Configuring Spring Boot Admin Server[​](#configuring-spring-boot-admin-server "Direct link to Configuring Spring Boot Admin Server")
 
 ### Add Dependencies[​](#add-dependencies "Direct link to Add Dependencies")
+
+Versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
 
 pom.xml
 
@@ -175,6 +177,8 @@ management:
 
 ### Add Dependencies[​](#add-dependencies-1 "Direct link to Add Dependencies")
 
+Versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions).
+
 pom.xml
 
 ```
@@ -183,6 +187,22 @@ pom.xml
     <groupId>org.springframework.cloud</groupId>
 
     <artifactId>spring-cloud-starter-zookeeper-discovery</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-actuator</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-webmvc</artifactId>
 
 </dependency>
 ```
@@ -362,13 +382,9 @@ spring:
 ```
 spring:
 
-  cloud:
+  application:
 
-    zookeeper:
-
-      discovery:
-
-        serviceName: custom-service-name
+    name: custom-service-name
 ```
 
 ## Connection Configuration[​](#connection-configuration "Direct link to Connection Configuration")
@@ -474,6 +490,8 @@ services:
 
     environment:
 
+      - SERVER_PORT=8081
+
       - SPRING_CLOUD_ZOOKEEPER_CONNECT_STRING=zookeeper:2181
 
     depends_on:
@@ -485,7 +503,7 @@ services:
 
 ### Connection Failures[​](#connection-failures "Direct link to Connection Failures")
 
-Check Zookeeper is running:
+Check Zookeeper is running (requires `ruok` in `4lw.commands.whitelist`, or use `zkServer.sh status`):
 
 ```
 echo ruok | nc localhost 2181
@@ -581,7 +599,7 @@ spring:
            instance-id: ${spring.application.name}:${random.value}
    ```
 
-5. **Monitor Zookeeper Health**:
+5. **Monitor Zookeeper Health** (requires `mntr` in `4lw.commands.whitelist`):
 
    ```
    echo mntr | nc localhost 2181

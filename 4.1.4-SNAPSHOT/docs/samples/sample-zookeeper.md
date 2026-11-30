@@ -16,7 +16,8 @@ Spring Boot Admin Server integration with Apache Zookeeper for service discovery
 
 ## Prerequisites[​](#prerequisites "Direct link to Prerequisites")
 
-* Java 17+, Maven 3.6+
+* Java 17+, Maven 3.9+
+* Build the project once from the repository root: `mvn clean install -DskipTests` (see [Build All Samples](/4.1.4-SNAPSHOT/docs/samples/.md#build-all-samples))
 * Apache Zookeeper installed
 
 ## Running[​](#running "Direct link to Running")
@@ -70,6 +71,12 @@ spring:
 
           user.password: password
 
+  profiles:
+
+    active:
+
+      - secure
+
 
 
 management:
@@ -78,12 +85,44 @@ management:
 
     web:
 
+      exposure:
+
+        include: "*"
+
       base-path: /foo
 
       path-mapping:
 
         health: /ping
+
+  endpoint:
+
+    health:
+
+      show-details: ALWAYS
+
+
+
+---
+
+spring:
+
+  config:
+
+    activate:
+
+      on-profile: secure
+
+  security:
+
+    user:
+
+      name: "user"
+
+      password: "password"
 ```
+
+The `secure` profile is active by default (login `user` / `password`). Use the `insecure` profile to disable authentication.
 
 ## Key Differences[​](#key-differences "Direct link to Key Differences")
 

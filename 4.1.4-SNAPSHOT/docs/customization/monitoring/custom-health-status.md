@@ -33,7 +33,7 @@ protected Mono<Instance> doUpdateStatus(Instance instance) {
 
         .exchangeToMono(this::convertStatusInfo)
 
-        .timeout(Duration.ofSeconds(10))
+        .timeout(timeout.minusSeconds(1).abs())
 
         .onErrorResume(this::handleError)
 
@@ -72,11 +72,17 @@ private Mono<StatusInfo> handleError(Throwable ex) {
 }
 ```
 
+The timeout is the status interval (`spring.boot.admin.monitor.status-interval`, default `10s`) minus a safety margin of one second. `StatusUpdateTrigger` sets it on the `StatusUpdater` before every check, so a timeout configured on a custom `StatusUpdater` bean is overwritten. The properties `spring.boot.admin.monitor.default-timeout` and `spring.boot.admin.monitor.timeout.<endpointId>` do not change this value; they configure a separate per-request timeout filter for calls to the instances, so the shorter of the two limits applies.
+
 **Status Mapping**:
 
 * HTTP 2xx → `UP`
 * HTTP 4xx/5xx → `DOWN`
 * Network error → `OFFLINE`
+
+If the response has a JSON (or actuator) content type and a body with a string `status` property, that value is used as is (`StatusInfo.from(body)`), regardless of the HTTP status code. `getStatusInfoFromStatus` is only consulted when the body is empty, the content type is not compatible with JSON, or the body has no string `status` property.
+
+`StatusUpdater` has two constructors: `(InstanceRepository, InstanceWebClient, ApiMediaTypeHandler, HealthGroupsCache)` and `(InstanceRepository, InstanceWebClient, ApiMediaTypeHandler, BiPredicate<StatusInfo, StatusInfo> statusChangeDetection, HealthGroupsCache)`. `InstanceWebClient` and `ApiMediaTypeHandler` are not beans: inject `InstanceWebClient.Builder` and call `build()`, and create the handler with `new`. `HealthGroupsCache` is a bean. The fields of `StatusUpdater` and `InfoUpdater` are private, so subclasses that need the `InstanceWebClient` must keep their own reference.
 
 ***
 
@@ -143,59 +149,11 @@ StatusInfo.valueOf("DEGRADED", Map.of("reason", "High latency"));
 
 ## Custom StatusUpdater[​](#custom-statusupdater "Direct link to Custom StatusUpdater")
 
-### Example: Custom Timeout[​](#example-custom-timeout "Direct link to Example: Custom Timeout")
+### Status Check Timeout[​](#status-check-timeout "Direct link to Status Check Timeout")
 
-```
-package com.example.admin;
+The timeout of the status check cannot be set on the `StatusUpdater` bean: `StatusUpdateTrigger` calls `statusUpdater.timeout(...)` with the `spring.boot.admin.monitor.status-interval` (default `10s`) before every check, which overwrites any value set in your configuration. The status updater's own limit is therefore the status interval minus one second.
 
-
-
-import java.time.Duration;
-
-
-
-import org.springframework.context.annotation.Bean;
-
-import org.springframework.context.annotation.Configuration;
-
-
-
-import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
-
-import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
-
-import de.codecentric.boot.admin.server.services.StatusUpdater;
-
-import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
-
-
-
-@Configuration
-
-public class StatusUpdaterConfig {
-
-
-
-    @Bean
-
-    public StatusUpdater statusUpdater(
-
-            InstanceRepository repository,
-
-            InstanceWebClient instanceWebClient,
-
-            ApiMediaTypeHandler apiMediaTypeHandler) {
-
-
-
-        return new StatusUpdater(repository, instanceWebClient, apiMediaTypeHandler)
-
-            .timeout(Duration.ofSeconds(30));  // Increase timeout
-
-    }
-
-}
-```
+The request also passes through a separate per-request timeout filter, which uses `spring.boot.admin.monitor.timeout.<endpointId>` (for example `timeout.health`) or, if that is not set, `spring.boot.admin.monitor.default-timeout` (default `10s`). The shorter of the two limits applies. To allow longer health checks, raise `status-interval` and also `default-timeout` (or `timeout.health`).
 
 ### Example: Custom Status Interpretation[​](#example-custom-status-interpretation "Direct link to Example: Custom Status Interpretation")
 
@@ -222,6 +180,8 @@ import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
 
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
+
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
 import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
@@ -240,13 +200,15 @@ public class StatusUpdaterConfig {
 
             InstanceRepository repository,
 
-            InstanceWebClient instanceWebClient,
+            InstanceWebClient.Builder instanceWebClientBuilder,
 
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+            HealthGroupsCache healthGroupsCache) {
 
 
 
-        return new CustomStatusUpdater(repository, instanceWebClient, apiMediaTypeHandler);
+        return new CustomStatusUpdater(repository, instanceWebClientBuilder.build(),
+
+            new ApiMediaTypeHandler(), healthGroupsCache);
 
     }
 
@@ -262,9 +224,11 @@ public class StatusUpdaterConfig {
 
                 InstanceWebClient instanceWebClient,
 
-                ApiMediaTypeHandler apiMediaTypeHandler) {
+                ApiMediaTypeHandler apiMediaTypeHandler,
 
-            super(repository, instanceWebClient, apiMediaTypeHandler);
+                HealthGroupsCache healthGroupsCache) {
+
+            super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
 
         }
 
@@ -307,6 +271,10 @@ public class StatusUpdaterConfig {
 }
 ```
 
+note
+
+`getStatusInfoFromStatus` is only called when the response body has no string `status` property (or no JSON body at all), e.g. a `503` with an empty or non-JSON body. A body like `{"status":"DOWN"}` is converted directly via `StatusInfo.from(body)` and never reaches this method. To remap statuses that are present in the body, post-process the result of `doUpdateStatus` (see [Custom Status Codes](#custom-status-codes)).
+
 ### Example: Custom Health Endpoint[​](#example-custom-health-endpoint "Direct link to Example: Custom Health Endpoint")
 
 Query a different health endpoint:
@@ -325,6 +293,8 @@ import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
+
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
@@ -346,9 +316,11 @@ public class CustomHealthEndpointStatusUpdater extends StatusUpdater {
 
             InstanceWebClient instanceWebClient,
 
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+            ApiMediaTypeHandler apiMediaTypeHandler,
 
-        super(repository, instanceWebClient, apiMediaTypeHandler);
+            HealthGroupsCache healthGroupsCache) {
+
+        super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
 
         this.instanceWebClient = instanceWebClient;
 
@@ -368,13 +340,13 @@ public class CustomHealthEndpointStatusUpdater extends StatusUpdater {
 
 
 
-        // Query custom health endpoint based on metadata
+        // Endpoint id (e.g. "health") or absolute URL, taken from metadata
 
-        String customHealthPath = instance.getRegistration()
+        String customHealthEndpoint = instance.getRegistration()
 
             .getMetadata()
 
-            .getOrDefault("health-path", "/actuator/health");
+            .getOrDefault("health-endpoint", "health");
 
 
 
@@ -382,7 +354,7 @@ public class CustomHealthEndpointStatusUpdater extends StatusUpdater {
 
             .get()
 
-            .uri(customHealthPath)
+            .uri(customHealthEndpoint)
 
             .exchangeToMono(this::convertStatusInfo)
 
@@ -410,8 +382,10 @@ spring:
 
           metadata:
 
-            health-path: /custom/health
+            health-endpoint: custom-health
 ```
+
+The value must be the id of an endpoint listed in the instance's actuator index (here `custom-health`) or an absolute URL. A relative path such as `/custom/health` is not supported: its first segment is resolved as endpoint id.
 
 ### Example: Combine Multiple Health Checks[​](#example-combine-multiple-health-checks "Direct link to Example: Combine Multiple Health Checks")
 
@@ -436,6 +410,8 @@ import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
 
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
+
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
 import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
@@ -446,15 +422,23 @@ public class AggregatedStatusUpdater extends StatusUpdater {
 
 
 
+    private final InstanceWebClient instanceWebClient;
+
+
+
     public AggregatedStatusUpdater(
 
             InstanceRepository repository,
 
             InstanceWebClient instanceWebClient,
 
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+            ApiMediaTypeHandler apiMediaTypeHandler,
 
-        super(repository, instanceWebClient, apiMediaTypeHandler);
+            HealthGroupsCache healthGroupsCache) {
+
+        super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
+
+        this.instanceWebClient = instanceWebClient;
 
     }
 
@@ -478,7 +462,7 @@ public class AggregatedStatusUpdater extends StatusUpdater {
 
             .get()
 
-            .uri("/actuator/health")
+            .uri("health")
 
             .exchangeToMono(this::convertStatusInfo)
 
@@ -490,7 +474,7 @@ public class AggregatedStatusUpdater extends StatusUpdater {
 
             .get()
 
-            .uri("/actuator/health/readiness")
+            .uri("health/readiness")
 
             .exchangeToMono(this::convertStatusInfo)
 
@@ -626,6 +610,10 @@ public class CustomInfoUpdater extends InfoUpdater {
 
 
 
+    private final InstanceWebClient instanceWebClient;
+
+
+
     public CustomInfoUpdater(
 
             InstanceRepository repository,
@@ -635,6 +623,8 @@ public class CustomInfoUpdater extends InfoUpdater {
             ApiMediaTypeHandler apiMediaTypeHandler) {
 
         super(repository, instanceWebClient, apiMediaTypeHandler);
+
+        this.instanceWebClient = instanceWebClient;
 
     }
 
@@ -652,13 +642,13 @@ public class CustomInfoUpdater extends InfoUpdater {
 
 
 
-        // Query custom info endpoint
+        // Endpoint id (e.g. "info") or absolute URL, taken from metadata
 
-        String infoPath = instance.getRegistration()
+        String infoEndpoint = instance.getRegistration()
 
             .getMetadata()
 
-            .getOrDefault("info-path", "/actuator/info");
+            .getOrDefault("info-endpoint", "info");
 
 
 
@@ -666,7 +656,7 @@ public class CustomInfoUpdater extends InfoUpdater {
 
             .get()
 
-            .uri(infoPath)
+            .uri(infoEndpoint)
 
             .exchangeToMono(response -> convertInfo(instance, response))
 
@@ -756,9 +746,9 @@ public class EnrichedInfoUpdater extends InfoUpdater {
 
         // Add custom fields
 
-        enriched.put("registrationTime",
+        enriched.put("statusTimestamp",
 
-            instance.getRegistration().getTimestamp().toString());
+            instance.getStatusTimestamp().toString());
 
 
 
@@ -777,30 +767,30 @@ public class EnrichedInfoUpdater extends InfoUpdater {
 
 ## Custom Status Codes[​](#custom-status-codes "Direct link to Custom Status Codes")
 
-Define custom status codes for specific scenarios:
+Define custom status codes for specific scenarios. Since a body with a string `status` property is converted directly (`getStatusInfoFromStatus` is not called for it), remap the result of `doUpdateStatus`:
 
 ```
 package com.example.admin;
 
 
 
-import java.util.Map;
-
-
+import reactor.core.publisher.Mono;
 
 import org.springframework.context.annotation.Bean;
 
 import org.springframework.context.annotation.Configuration;
 
-import org.springframework.http.HttpStatusCode;
 
 
+import de.codecentric.boot.admin.server.domain.entities.Instance;
 
 import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 
 import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
+
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
@@ -820,13 +810,15 @@ public class CustomStatusConfig {
 
             InstanceRepository repository,
 
-            InstanceWebClient instanceWebClient,
+            InstanceWebClient.Builder instanceWebClientBuilder,
 
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+            HealthGroupsCache healthGroupsCache) {
 
 
 
-        return new CustomStatusCodeUpdater(repository, instanceWebClient, apiMediaTypeHandler);
+        return new CustomStatusCodeUpdater(repository, instanceWebClientBuilder.build(),
+
+            new ApiMediaTypeHandler(), healthGroupsCache);
 
     }
 
@@ -842,9 +834,11 @@ public class CustomStatusConfig {
 
                 InstanceWebClient instanceWebClient,
 
-                ApiMediaTypeHandler apiMediaTypeHandler) {
+                ApiMediaTypeHandler apiMediaTypeHandler,
 
-            super(repository, instanceWebClient, apiMediaTypeHandler);
+                HealthGroupsCache healthGroupsCache) {
+
+            super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
 
         }
 
@@ -852,39 +846,31 @@ public class CustomStatusConfig {
 
         @Override
 
-        protected StatusInfo getStatusInfoFromStatus(HttpStatusCode httpStatus, Map<String, ?> body) {
+        protected Mono<Instance> doUpdateStatus(Instance instance) {
 
-            // Custom status codes
+            return super.doUpdateStatus(instance).map(this::remap);
 
-            if (body.containsKey("status")) {
-
-                String status = body.get("status").toString();
+        }
 
 
 
-                return switch (status) {
+        private Instance remap(Instance updated) {
 
-                    case "DEGRADED" -> StatusInfo.valueOf("DEGRADED",
+            StatusInfo info = updated.getStatusInfo();
 
-                        Map.of("details", "Service running with reduced capacity"));
+            return switch (info.getStatus()) {
 
-                    case "MAINTENANCE" -> StatusInfo.valueOf("OUT_OF_SERVICE",
+                case "MAINTENANCE" -> updated.withStatusInfo(
 
-                        Map.of("reason", "Under maintenance"));
+                    StatusInfo.valueOf("OUT_OF_SERVICE", info.getDetails()));
 
-                    case "WARMING_UP" -> StatusInfo.valueOf("RESTRICTED",
+                case "WARMING_UP" -> updated.withStatusInfo(
 
-                        Map.of("reason", "Service is warming up"));
+                    StatusInfo.valueOf("RESTRICTED", info.getDetails()));
 
-                    default -> super.getStatusInfoFromStatus(httpStatus, body);
+                default -> updated;
 
-                };
-
-            }
-
-
-
-            return super.getStatusInfoFromStatus(httpStatus, body);
+            };
 
         }
 
@@ -893,6 +879,28 @@ public class CustomStatusConfig {
 }
 ```
 
+The original status is applied first and the remapped one afterwards, so both changes are recorded as status events. Once the instance already has the mapped status, every poll whose body still reports `MAINTENANCE` therefore emits two `InstanceStatusChangedEvent`s (`OUT_OF_SERVICE` -> `MAINTENANCE` -> `OUT_OF_SERVICE`) with the default `STATUS_ONLY` change detection strategy. Keep this in mind when notifiers listen to status changes, or filter such events in the notifier. Without remapping, Spring Boot Admin also accepts arbitrary status strings from the health body (e.g. `WARMING_UP`) and displays them as they are.
+
+warning
+
+A custom status only reaches the top-level `status` of `/actuator/health` if the client knows its position in the status order. Spring Boot's `SimpleStatusAggregator` ignores every status that is not listed in `management.endpoint.health.status.order` (default: `DOWN, OUT_OF_SERVICE, UP, UNKNOWN`). If other health contributors report `UP`, the aggregate stays `UP` and the `WARMING_UP` branch above never fires. Register the status on the client:
+
+application.yml (client)
+
+```
+management:
+
+  endpoint:
+
+    health:
+
+      status:
+
+        order: DOWN,OUT_OF_SERVICE,WARMING_UP,UP,UNKNOWN
+```
+
+The same applies to any other custom status, such as `STARTING` in the example further below.
+
 **Client Health Indicator**:
 
 ```
@@ -900,9 +908,9 @@ package com.example.client;
 
 
 
-import org.springframework.boot.actuate.health.Health;
+import org.springframework.boot.health.contributor.Health;
 
-import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.boot.health.contributor.HealthIndicator;
 
 import org.springframework.stereotype.Component;
 
@@ -954,6 +962,10 @@ package com.example.admin;
 
 
 
+import java.util.Map;
+
+
+
 import org.springframework.web.reactive.function.client.WebClient;
 
 import reactor.core.publisher.Mono;
@@ -967,6 +979,8 @@ import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
+
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
@@ -990,9 +1004,11 @@ public class ExternalHealthCheckStatusUpdater extends StatusUpdater {
 
             ApiMediaTypeHandler apiMediaTypeHandler,
 
+            HealthGroupsCache healthGroupsCache,
+
             WebClient.Builder webClientBuilder) {
 
-        super(repository, instanceWebClient, apiMediaTypeHandler);
+        super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
 
         this.externalMonitor = webClientBuilder
 
@@ -1080,6 +1096,8 @@ import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
 
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
+
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
 import de.codecentric.boot.admin.server.web.client.InstanceWebClient;
@@ -1090,15 +1108,23 @@ public class SyntheticMonitoringStatusUpdater extends StatusUpdater {
 
 
 
+    private final InstanceWebClient instanceWebClient;
+
+
+
     public SyntheticMonitoringStatusUpdater(
 
             InstanceRepository repository,
 
             InstanceWebClient instanceWebClient,
 
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+            ApiMediaTypeHandler apiMediaTypeHandler,
 
-        super(repository, instanceWebClient, apiMediaTypeHandler);
+            HealthGroupsCache healthGroupsCache) {
+
+        super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
+
+        this.instanceWebClient = instanceWebClient;
 
     }
 
@@ -1162,7 +1188,7 @@ public class SyntheticMonitoringStatusUpdater extends StatusUpdater {
 
             .get()
 
-            .uri("/api/health-check")
+            .uri(instance.getRegistration().getServiceUrl() + "/api/health-check")
 
             .retrieve()
 
@@ -1186,6 +1212,10 @@ package com.example.admin;
 
 
 
+import java.util.Map;
+
+
+
 import reactor.core.publisher.Mono;
 
 
@@ -1197,6 +1227,8 @@ import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
+
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
@@ -1220,9 +1252,11 @@ public class DatabaseBackedStatusUpdater extends StatusUpdater {
 
             ApiMediaTypeHandler apiMediaTypeHandler,
 
+            HealthGroupsCache healthGroupsCache,
+
             HealthStatusRepository healthStatusRepository) {
 
-        super(repository, instanceWebClient, apiMediaTypeHandler);
+        super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
 
         this.healthStatusRepository = healthStatusRepository;
 
@@ -1301,24 +1335,32 @@ DEBUG StatusUpdater - Status updated: UP
 
 ### Monitor Status Updates[​](#monitor-status-updates "Direct link to Monitor Status Updates")
 
-Listen to `InstanceStatusChangedEvent`:
+Instance events are not Spring `ApplicationEvent`s, so subscribe to the `InstanceEventStore` and filter for `InstanceStatusChangedEvent`:
 
 ```
 package com.example.admin;
 
 
 
+import jakarta.annotation.PostConstruct;
+
+import jakarta.annotation.PreDestroy;
+
 import org.slf4j.Logger;
 
 import org.slf4j.LoggerFactory;
 
-import org.springframework.context.event.EventListener;
-
 import org.springframework.stereotype.Component;
+
+import reactor.core.Disposable;
+
+import reactor.core.publisher.Flux;
 
 
 
 import de.codecentric.boot.admin.server.domain.events.InstanceStatusChangedEvent;
+
+import de.codecentric.boot.admin.server.eventstore.InstanceEventStore;
 
 
 
@@ -1332,17 +1374,49 @@ public class StatusChangeLogger {
 
 
 
-    @EventListener
+    private final InstanceEventStore eventStore;
 
-    public void onStatusChanged(InstanceStatusChangedEvent event) {
 
-        log.info("Status changed for instance {}: {} -> {}",
 
-            event.getInstance(),
+    private Disposable subscription;
 
-            event.getStatusInfo().getStatus(),
 
-            event.getInstance().getStatusInfo().getStatus());
+
+    public StatusChangeLogger(InstanceEventStore eventStore) {
+
+        this.eventStore = eventStore;
+
+    }
+
+
+
+    @PostConstruct
+
+    void subscribe() {
+
+        this.subscription = Flux.from(this.eventStore)
+
+            .ofType(InstanceStatusChangedEvent.class)
+
+            .subscribe((event) -> log.info("Status of instance {} changed to {}",
+
+                event.getInstance(),
+
+                event.getStatusInfo().getStatus()));
+
+    }
+
+
+
+    @PreDestroy
+
+    void unsubscribe() {
+
+        if (this.subscription != null) {
+
+            this.subscription.dispose();
+
+        }
 
     }
 
@@ -1358,11 +1432,11 @@ package com.example.admin;
 
 
 
-import java.time.Duration;
-
 import java.util.Map;
 
 
+
+import reactor.core.publisher.Mono;
 
 import org.springframework.context.annotation.Bean;
 
@@ -1372,11 +1446,15 @@ import org.springframework.http.HttpStatusCode;
 
 
 
+import de.codecentric.boot.admin.server.domain.entities.Instance;
+
 import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
 
 import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import de.codecentric.boot.admin.server.services.ApiMediaTypeHandler;
+
+import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 
 import de.codecentric.boot.admin.server.services.StatusUpdater;
 
@@ -1396,15 +1474,15 @@ public class CustomMonitoringConfig {
 
             InstanceRepository repository,
 
-            InstanceWebClient instanceWebClient,
+            InstanceWebClient.Builder instanceWebClientBuilder,
 
-            ApiMediaTypeHandler apiMediaTypeHandler) {
+            HealthGroupsCache healthGroupsCache) {
 
 
 
-        return new EnhancedStatusUpdater(repository, instanceWebClient, apiMediaTypeHandler)
+        return new EnhancedStatusUpdater(repository, instanceWebClientBuilder.build(),
 
-            .timeout(Duration.ofSeconds(15));
+                new ApiMediaTypeHandler(), healthGroupsCache);
 
     }
 
@@ -1420,9 +1498,43 @@ public class CustomMonitoringConfig {
 
                 InstanceWebClient instanceWebClient,
 
-                ApiMediaTypeHandler apiMediaTypeHandler) {
+                ApiMediaTypeHandler apiMediaTypeHandler,
 
-            super(repository, instanceWebClient, apiMediaTypeHandler);
+                HealthGroupsCache healthGroupsCache) {
+
+            super(repository, instanceWebClient, apiMediaTypeHandler, healthGroupsCache);
+
+        }
+
+
+
+        @Override
+
+        protected Mono<Instance> doUpdateStatus(Instance instance) {
+
+            return super.doUpdateStatus(instance).map(this::remap);
+
+        }
+
+
+
+        private Instance remap(Instance updated) {
+
+            StatusInfo info = updated.getStatusInfo();
+
+            return switch (info.getStatus()) {
+
+                case "MAINTENANCE" -> updated.withStatusInfo(
+
+                    StatusInfo.valueOf("OUT_OF_SERVICE", info.getDetails()));
+
+                case "STARTING" -> updated.withStatusInfo(
+
+                    StatusInfo.valueOf("RESTRICTED", Map.of("reason", "Service starting")));
+
+                default -> updated;
+
+            };
 
         }
 
@@ -1432,53 +1544,17 @@ public class CustomMonitoringConfig {
 
         protected StatusInfo getStatusInfoFromStatus(HttpStatusCode httpStatus, Map<String, ?> body) {
 
-            // Support custom status codes
-
-            if (body.containsKey("status")) {
-
-                String status = body.get("status").toString().toUpperCase();
-
-
-
-                return switch (status) {
-
-                    case "DEGRADED" -> StatusInfo.valueOf("DEGRADED", body);
-
-                    case "MAINTENANCE" -> StatusInfo.valueOf("OUT_OF_SERVICE", body);
-
-                    case "STARTING" -> StatusInfo.valueOf("RESTRICTED",
-
-                        Map.of("reason", "Service starting"));
-
-                    default -> StatusInfo.valueOf(status, body);
-
-                };
-
-            }
-
-
-
-            // HTTP 503 = OUT_OF_SERVICE
-
             if (httpStatus.value() == 503) {
 
                 return StatusInfo.valueOf("OUT_OF_SERVICE", body);
 
             }
 
-
-
-            // HTTP 429 = RESTRICTED
-
             if (httpStatus.value() == 429) {
 
-                return StatusInfo.valueOf("RESTRICTED",
-
-                    Map.of("reason", "Rate limited"));
+                return StatusInfo.valueOf("RESTRICTED", Map.of("reason", "Rate limited"));
 
             }
-
-
 
             return super.getStatusInfoFromStatus(httpStatus, body);
 
@@ -1488,6 +1564,12 @@ public class CustomMonitoringConfig {
 
 }
 ```
+
+note
+
+As in [Custom Status Codes](#custom-status-codes), the remapping emits two status events per poll while the body keeps reporting `MAINTENANCE` or `STARTING`.
+
+For `STARTING` to appear as the top-level status, the client must also list it in `management.endpoint.health.status.order` (e.g. `DOWN,OUT_OF_SERVICE,STARTING,UP,UNKNOWN`), see the [warning above](#custom-status-codes).
 
 ***
 

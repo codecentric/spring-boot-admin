@@ -79,16 +79,16 @@ Health status values in order of precedence:
 2. `OUT_OF_SERVICE` - Temporarily unavailable
 3. `OFFLINE` - Instance not responding
 4. `UNKNOWN` - Status cannot be determined
-5. `UP` - Application healthy
-6. `RESTRICTED` - Custom status (application-defined)
+5. `RESTRICTED` - Custom status (application-defined)
+6. `UP` - Application healthy
 
 ## API Versioning[​](#api-versioning "Direct link to API Versioning")
 
 Spring Boot Admin does not version its REST API. The API is primarily intended for internal use by the SPA and is not guaranteed to be stable for external integrations.
 
-**Base Path**: `{server.context-path}/instances` (default: `/instances`)
+**Base Path**: `{spring.boot.admin.context-path}/instances` (default: `/instances`)
 
-**Content Type**: `application/json` (HAL JSON for collection endpoints)
+**Content Type**: `application/json`
 
 **Stability**: The REST API is designed for internal use by the built-in SPA and may change without notice. For stable integrations, consider using the event notification system instead.
 

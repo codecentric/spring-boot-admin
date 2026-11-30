@@ -143,7 +143,7 @@ spring:
 
           service-url: https://my-app.example.com
 
-          service-host-type: IP  # or CANONICAL
+          service-host-type: CANONICAL_HOST_NAME  # or IP, HOST_NAME
 ```
 
 #### Registration Interval[​](#registration-interval "Direct link to Registration Interval")
@@ -174,7 +174,7 @@ If you're using Spring Cloud Discovery (Eureka, Consul, Zookeeper), you don't ne
 
 #### Step 1: Add Eureka Client Dependency[​](#step-1-add-eureka-client-dependency "Direct link to Step 1: Add Eureka Client Dependency")
 
-Add to your application:
+Add to your application (versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions)):
 
 pom.xml
 
@@ -184,6 +184,22 @@ pom.xml
     <groupId>org.springframework.cloud</groupId>
 
     <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-actuator</artifactId>
+
+</dependency>
+
+<dependency>
+
+    <groupId>org.springframework.boot</groupId>
+
+    <artifactId>spring-boot-starter-webmvc</artifactId>
 
 </dependency>
 ```
@@ -232,7 +248,7 @@ management:
 
 #### Step 3: Enable Discovery on Admin Server[​](#step-3-enable-discovery-on-admin-server "Direct link to Step 3: Enable Discovery on Admin Server")
 
-Add Eureka client to your Admin Server:
+Add Eureka client to your Admin Server (versions are managed by the BOMs described in [Integration](/4.1.4-SNAPSHOT/docs/integration/.md#dependency-versions)):
 
 pom.xml
 
@@ -263,7 +279,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
 public class SpringBootAdminApplication {
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
 
         SpringApplication.run(SpringBootAdminApplication.class, args);
 
