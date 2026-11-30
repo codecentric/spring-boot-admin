@@ -139,6 +139,14 @@ export default (getFn, interval, initialSize = DEFAULT_LOGFILE_CHUNK_SIZE) => {
   let lastCompleteByte = -1;
   let firstChunkSet = false;
 
+  const reset = () => {
+    range = `bytes=-${initialSize}`;
+    size = 0;
+    lastCompleteByte = -1;
+    firstChunkSet = false;
+    return of({ type: StreamType.Reset });
+  };
+
   return timer(0, interval).pipe(
     concatMap(() => {
       return new Observable((observer) => {
@@ -165,20 +173,14 @@ export default (getFn, interval, initialSize = DEFAULT_LOGFILE_CHUNK_SIZE) => {
       );
     }),
     concatMap((response) => {
-      //resetting when log file is compressed
       if (response.status === 416) {
-        const currentSize = getTotalBytesFrom416(response);
-        if (currentSize === size) {
-          return of({ type: StreamType.Empty });
-        }
-        range = `bytes=-${initialSize}`;
-        size = 0;
-        lastCompleteByte = -1;
-        firstChunkSet = false;
-        return of({ type: StreamType.Reset });
+        return getTotalBytesFrom416(response) === size
+          ? of({ type: StreamType.Empty })
+          : reset();
       }
       const { windowStart, windowEnd, totalBytes } =
         getLogfileWindowMetadata(response);
+      if (totalBytes < size) return reset();
       const overlap = firstChunkSet
         ? Math.max(lastCompleteByte - windowStart + 1, 0)
         : 0;
