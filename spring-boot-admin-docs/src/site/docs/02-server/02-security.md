@@ -79,10 +79,10 @@ public class SecuritySecureConfig {
 								.matcher(this.adminServer.path("/assets/**")))
 						.permitAll() // (1)
 						.requestMatchers(PathPatternRequestMatcher.withDefaults()
-								.matcher(this.adminServer.path("/actuator/info")))
+								.matcher("/actuator/info"))
 						.permitAll()
 						.requestMatchers(PathPatternRequestMatcher.withDefaults()
-								.matcher(this.adminServer.path("/actuator/health")))
+								.matcher("/actuator/health"))
 						.permitAll()
 						.requestMatchers(PathPatternRequestMatcher.withDefaults()
 								.matcher(this.adminServer.path("/login")))
@@ -105,7 +105,7 @@ public class SecuritySecureConfig {
 								PathPatternRequestMatcher.withDefaults()
 										.matcher(HttpMethod.DELETE, this.adminServer.path("/instances/*")), // (6)
 								PathPatternRequestMatcher.withDefaults()
-										.matcher(this.adminServer.path("/actuator/**")) // (7)
+										.matcher("/actuator/**") // (7)
 						));
 
 		http.rememberMe((rememberMe) -> rememberMe.key(UUID.randomUUID().toString()).tokenValiditySeconds(1209600));
@@ -293,7 +293,7 @@ exemption: the UI sends the CSRF token from the `XSRF-TOKEN` cookie in the `X-XS
 
 ```java title="SecuritySecureConfig.java"
 http.csrf((csrf) -> csrf
-	.ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults().matcher(this.adminServer.path("/actuator/**"))));
+	.ignoringRequestMatchers(PathPatternRequestMatcher.withDefaults().matcher("/actuator/**")));
 ```
 
 Optionally add this to the `csrf` configuration of the `SecurityFilterChain` shown above (and combine it with any other

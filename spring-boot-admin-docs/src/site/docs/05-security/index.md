@@ -146,6 +146,12 @@ management:
         include: "*"
 ```
 
+:::warning
+With only `spring.security.user`, Boot's default chain keeps CSRF enabled and the Admin Server sends Basic credentials
+without a CSRF token, so write operations from the UI on proxied actuator endpoints (e.g. `POST /actuator/loggers/ROOT`)
+fail with `401 Unauthorized`; `GET` works. See [Actuator Security](./20-actuator-security.md#write-operations-with-csrf).
+:::
+
 **Server Configuration**: No additional configuration is needed. The Admin Server uses the credentials from the
 instance metadata. (`spring.boot.admin.instance-auth.enabled` defaults to `true` and only governs the property-based
 credentials `default-user-name`, `default-password` and `service-map`.)
@@ -435,32 +441,25 @@ logging:
 
 Configure security headers for the Admin UI:
 
+Add the following `headers(...)` customization to the `SecurityFilterChain` bean of your existing security
+configuration (do not declare a second chain with only headers, as it would not authenticate any request):
+
 ```java
-@Configuration
-public class SecurityConfig {
-
-    @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http
-            .headers(headers -> headers
-                .contentSecurityPolicy(csp -> csp
-                    .policyDirectives("default-src 'self'; " +
-                        "script-src 'self' 'unsafe-inline'; " +
-                        "style-src 'self' 'unsafe-inline'; " +
-                        "img-src 'self' data:; " +
-                        "font-src 'self' data:")
-                )
-                .frameOptions(frame -> frame.sameOrigin())
-                .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
-                .httpStrictTransportSecurity(hsts -> hsts
-                    .includeSubDomains(true)
-                    .maxAgeInSeconds(31536000)
-                )
-            );
-
-        return http.build();
-    }
-}
+http.headers(headers -> headers
+    .contentSecurityPolicy(csp -> csp
+        .policyDirectives("default-src 'self'; " +
+            "script-src 'self' 'unsafe-inline'; " +
+            "style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data:; " +
+            "font-src 'self' data:")
+    )
+    .frameOptions(frame -> frame.sameOrigin())
+    .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
+    .httpStrictTransportSecurity(hsts -> hsts
+        .includeSubDomains(true)
+        .maxAgeInSeconds(31536000)
+    )
+);
 ```
 
 ---

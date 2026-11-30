@@ -129,10 +129,10 @@ public class SecurityConfig {
                 .permitAll()
                 // Permit Admin Server's own actuator endpoints
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/info")))
+                    .matcher("/actuator/info"))
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/health")))
+                    .matcher("/actuator/health"))
                 .permitAll()
                 // Async dispatches are already authorized (spring-security#11027)
                 .dispatcherTypeMatchers(DispatcherType.ASYNC)
@@ -165,7 +165,7 @@ public class SecurityConfig {
                         .matcher(DELETE, adminServer.path("/instances/*")),
                     // Exempt Admin Server's own actuator
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/actuator/**"))
+                        .matcher("/actuator/**")
                 )
             );
 
@@ -265,7 +265,10 @@ Adjust security matchers:
 .permitAll()
 ```
 
-The `adminServer.path()` method handles context path automatically.
+The `adminServer.path()` method prepends the context path to Spring Boot Admin's own paths (`/assets`, `/login`,
+`/logout`, `/instances`, ...). It does not apply to the Admin Server's own actuator: `spring.boot.admin.context-path`
+does not move Spring Boot's actuator base path, so match it with plain `"/actuator/**"` (or adapt it if you set
+`management.endpoints.web.base-path` or `server.servlet.context-path`).
 
 ### Remember-Me
 
@@ -513,7 +516,7 @@ public SecurityFilterChain filterChain(HttpSecurity http,
                 PathPatternRequestMatcher.withDefaults()
                     .matcher(DELETE, adminServer.path("/instances/*")),
                 PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/**"))
+                    .matcher("/actuator/**")
             )
         );
 
@@ -667,7 +670,7 @@ public SecurityFilterChain filterChain(HttpSecurity http,
                 PathPatternRequestMatcher.withDefaults()
                     .matcher(DELETE, adminServer.path("/instances/*")),
                 PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/**"))
+                    .matcher("/actuator/**")
             )
         );
 
@@ -813,35 +816,29 @@ spring:
 
 Add security headers to protect against common attacks:
 
+Add the following `headers(...)` customization to the `SecurityFilterChain` bean of your existing security
+configuration (do not declare a second chain with only headers, as it would not authenticate any request):
+
 ```java
-@Bean
-public SecurityFilterChain filterChain(HttpSecurity http,
-                                       AdminServerProperties adminServer) throws Exception {
-    http
-        .headers(headers -> headers
-            // Content Security Policy
-            .contentSecurityPolicy(csp -> csp
-                .policyDirectives("default-src 'self'; " +
-                    "script-src 'self' 'unsafe-inline'; " +
-                    "style-src 'self' 'unsafe-inline'; " +
-                    "img-src 'self' data:; " +
-                    "font-src 'self' data:")
-            )
-            // Frame options
-            .frameOptions(frame -> frame.sameOrigin())
-            // XSS protection
-            .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
-            // HSTS
-            .httpStrictTransportSecurity(hsts -> hsts
-                .includeSubDomains(true)
-                .maxAgeInSeconds(31536000)
-            )
-        );
-
-    // Other configurations...
-
-    return http.build();
-}
+http.headers(headers -> headers
+    // Content Security Policy
+    .contentSecurityPolicy(csp -> csp
+        .policyDirectives("default-src 'self'; " +
+            "script-src 'self' 'unsafe-inline'; " +
+            "style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data:; " +
+            "font-src 'self' data:")
+    )
+    // Frame options
+    .frameOptions(frame -> frame.sameOrigin())
+    // XSS protection
+    .xssProtection(xss -> xss.headerValue(XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
+    // HSTS
+    .httpStrictTransportSecurity(hsts -> hsts
+        .includeSubDomains(true)
+        .maxAgeInSeconds(31536000)
+    )
+);
 ```
 
 ---
@@ -936,7 +933,7 @@ public InMemoryUserDetailsManager userDetailsService(PasswordEncoder encoder) {
 **Solution**: Use HTTP Basic authentication:
 
 ```bash
-curl -u admin:password http://localhost:8080/instances
+curl -u admin:password -H 'Accept: application/json' http://localhost:8080/instances
 ```
 
 ---
@@ -997,10 +994,10 @@ public class AdminServerConfig {
                     .matcher(adminServer.path("/login")))
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/info")))
+                    .matcher("/actuator/info"))
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/health")))
+                    .matcher("/actuator/health"))
                 .permitAll()
                 .dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
@@ -1025,7 +1022,7 @@ public class AdminServerConfig {
                     PathPatternRequestMatcher.withDefaults()
                         .matcher(DELETE, adminServer.path("/instances/*")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/actuator/**"))
+                        .matcher("/actuator/**")
                 )
             );
 

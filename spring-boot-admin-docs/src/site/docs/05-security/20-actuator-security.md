@@ -57,6 +57,14 @@ management:
         include: "*"
 ```
 
+:::warning
+Spring Boot's default security chain keeps CSRF protection enabled, and the Admin Server only sends HTTP Basic
+credentials (no CSRF token) when it proxies requests to the client. `GET` requests work, but write operations from the
+UI (e.g. changing a log level via `POST /actuator/loggers/ROOT`, `POST /actuator/env`, `shutdown`) fail with
+`401 Unauthorized` (`Invalid CSRF token`). To enable them, ignore CSRF for the actuator endpoints on the client, see
+[Write operations with CSRF](#write-operations-with-csrf).
+:::
+
 ### 2. Client: Share Credentials with Admin Server
 
 Pass credentials via metadata:
@@ -114,7 +122,35 @@ management:
         include: health,info,metrics,env,loggers
 ```
 
-### Custom Security Configuration
+:::warning
+With only `spring.security.user`, Boot's default chain keeps CSRF enabled and the Admin Server sends Basic
+credentials without a CSRF token, so write operations from the UI on proxied actuator endpoints fail with
+`401 Unauthorized` (`Invalid CSRF token`), while `GET` requests work.
+:::
+
+#### Write operations with CSRF
+
+Declaring your own `SecurityFilterChain` replaces Boot's default chain. A minimal chain that keeps the
+`spring.security.user` credentials and ignores CSRF for the actuator endpoints only:
+
+```java
+@Bean
+public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    http
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers(EndpointRequest.to("health")).permitAll()
+            .requestMatchers(EndpointRequest.toAnyEndpoint()).authenticated()
+            .anyRequest().authenticated()
+        )
+        .httpBasic(Customizer.withDefaults())
+        .csrf(csrf -> csrf.ignoringRequestMatchers(EndpointRequest.toAnyEndpoint()));
+    return http.build();
+}
+```
+
+`EndpointRequest` is `org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest`. The
+[Custom Security Configuration](#custom-security-configuration) below disables CSRF completely instead.
+ Configuration
 
 For more control, create a custom `SecurityFilterChain`:
 
@@ -362,6 +398,11 @@ spring:
 ---
 
 ## Credential Strategies
+
+:::note
+The client examples below that rely on Boot's default chain (`spring.security.user` only) have CSRF enabled, so UI write
+operations on proxied actuator endpoints fail; see [Write operations with CSRF](#write-operations-with-csrf).
+:::
 
 ### Strategy 1: Metadata (Recommended)
 
@@ -838,7 +879,7 @@ management:
 1. Instance metadata contains credentials:
 
    ```bash
-   curl http://admin-server:8080/instances/{id} | jq '.metadata'
+   curl -u <user>:<password> -H 'Accept: application/json' http://admin-server:8080/instances/{id} | jq '.registration.metadata'
    ```
 
 2. Credentials match actuator configuration:

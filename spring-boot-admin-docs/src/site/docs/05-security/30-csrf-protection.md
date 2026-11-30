@@ -83,6 +83,13 @@ public class SecurityConfig {
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
                     .matcher(adminServer.path("/login")))
                 .permitAll()
+                // Admin Server's own health/info (for load balancers)
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher("/actuator/health"))
+                .permitAll()
+                .requestMatchers(PathPatternRequestMatcher.withDefaults()
+                    .matcher("/actuator/info"))
+                .permitAll()
                 // Async dispatches are already authorized (spring-security#11027)
                 .dispatcherTypeMatchers(DispatcherType.ASYNC)
                 .permitAll()
@@ -112,7 +119,7 @@ public class SecurityConfig {
                     .matcher(DELETE, adminServer.path("/instances/*")),
                 // Admin Server's own actuator
                 PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/**"))
+                    .matcher("/actuator/**")
             )
         );
 
@@ -318,7 +325,7 @@ session cookie (e.g. `server.servlet.session.cookie.same-site=lax`). Prefer sepa
 ```java
 .ignoringRequestMatchers(
     PathPatternRequestMatcher.withDefaults()
-        .matcher(adminServer.path("/actuator/**"))
+        .matcher("/actuator/**")
 )
 ```
 
@@ -326,6 +333,9 @@ session cookie (e.g. `server.servlet.session.cookie.same-site=lax`). Prefer sepa
 
 - Admin Server's own health checks
 - Load balancers, monitoring tools access these
+
+The CSRF exemption only skips the token check, not authentication. Only `/actuator/health` and `/actuator/info` are
+permitted without credentials in the example above; all other `/actuator/**` requests still require authentication.
 
 This exemption only covers the Admin Server's **own** actuator. The client actuator endpoints that the UI proxies under
 `/instances/*/actuator/**` are not matched by `/actuator/**` and need no exemption: the UI sends the CSRF token
@@ -359,6 +369,10 @@ PathPatternRequestMatcher.withDefaults()
 ```
 
 This becomes `/admin/instances` automatically.
+
+`adminServer.path()` only applies to Spring Boot Admin's own paths. The Admin Server's own actuator is not moved by
+`spring.boot.admin.context-path`, so keep matching it with plain `"/actuator/**"` (adapt it if you change
+`management.endpoints.web.base-path` or `server.servlet.context-path`).
 
 ---
 
@@ -408,7 +422,15 @@ curl -u admin:password -X POST http://localhost:8080/instances \
 curl http://localhost:8080/actuator/health
 ```
 
-**Response**: `200 OK` (no CSRF token needed)
+**Response**: `200 OK` (`/actuator/health` is permitted without credentials in the example above)
+
+```bash
+curl -u admin:password -X POST http://localhost:8080/actuator/loggers/ROOT \
+  -H "Content-Type: application/json" \
+  -d '{"configuredLevel": "DEBUG"}'
+```
+
+**Response**: `204 No Content` (no CSRF token needed, but authentication is required)
 
 ---
 
@@ -660,10 +682,10 @@ public class SecurityConfig {
                     .matcher(adminServer.path("/login")))
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/info")))
+                    .matcher("/actuator/info"))
                 .permitAll()
                 .requestMatchers(PathPatternRequestMatcher.withDefaults()
-                    .matcher(adminServer.path("/actuator/health")))
+                    .matcher("/actuator/health"))
                 .permitAll()
                 // Async dispatches are already authorized (spring-security#11027)
                 .dispatcherTypeMatchers(DispatcherType.ASYNC)
@@ -689,7 +711,7 @@ public class SecurityConfig {
                     PathPatternRequestMatcher.withDefaults()
                         .matcher(DELETE, adminServer.path("/instances/*")),
                     PathPatternRequestMatcher.withDefaults()
-                        .matcher(adminServer.path("/actuator/**"))
+                        .matcher("/actuator/**")
                 )
             );
 
