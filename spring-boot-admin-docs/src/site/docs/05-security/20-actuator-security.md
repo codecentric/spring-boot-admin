@@ -61,7 +61,7 @@ management:
 Spring Boot's default security chain keeps CSRF protection enabled, and the Admin Server only sends HTTP Basic
 credentials (no CSRF token) when it proxies requests to the client. `GET` requests work, but write operations from the
 UI (e.g. changing a log level via `POST /actuator/loggers/ROOT`, `POST /actuator/env`, `shutdown`) fail with
-`401 Unauthorized` (`Invalid CSRF token`). To enable them, ignore CSRF for the actuator endpoints on the client, see
+`403 Forbidden` (`Invalid CSRF token`). To enable them, ignore CSRF for the actuator endpoints on the client, see
 [Write operations with CSRF](#write-operations-with-csrf).
 :::
 
@@ -125,7 +125,7 @@ management:
 :::warning
 With only `spring.security.user`, Boot's default chain keeps CSRF enabled and the Admin Server sends Basic
 credentials without a CSRF token, so write operations from the UI on proxied actuator endpoints fail with
-`401 Unauthorized` (`Invalid CSRF token`), while `GET` requests work.
+`403 Forbidden` (`Invalid CSRF token`), while `GET` requests work.
 :::
 
 #### Write operations with CSRF

@@ -149,7 +149,7 @@ management:
 :::warning
 With only `spring.security.user`, Boot's default chain keeps CSRF enabled and the Admin Server sends Basic credentials
 without a CSRF token, so write operations from the UI on proxied actuator endpoints (e.g. `POST /actuator/loggers/ROOT`)
-fail with `401 Unauthorized`; `GET` works. See [Actuator Security](./20-actuator-security.md#write-operations-with-csrf).
+fail with `403 Forbidden`; `GET` works. See [Actuator Security](./20-actuator-security.md#write-operations-with-csrf).
 :::
 
 **Server Configuration**: No additional configuration is needed. The Admin Server uses the credentials from the
