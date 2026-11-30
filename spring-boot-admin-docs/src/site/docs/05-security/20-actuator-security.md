@@ -150,8 +150,6 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 
 `EndpointRequest` is `org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest`. The
 [Custom Security Configuration](#custom-security-configuration) below disables CSRF completely instead.
- Configuration
-
 For more control, create a custom `SecurityFilterChain`:
 
 ```java
