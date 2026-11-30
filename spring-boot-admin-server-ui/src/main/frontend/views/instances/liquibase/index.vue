@@ -40,14 +40,20 @@
             <tbody>
               <template
                 v-for="changeSet in report.changeSets"
-                :key="`${ctxName}-${name}-${changeSet.id}`"
+                :key="
+                  JSON.stringify([
+                    changeSet.changeLog,
+                    changeSet.author,
+                    changeSet.id,
+                  ])
+                "
               >
                 <tr
                   class="is-selectable"
                   @click="
-                    showDetails[changeSet.checksum]
-                      ? delete showDetails[changeSet.checksum]
-                      : (showDetails[changeSet.checksum] = true)
+                    showDetails.has(changeSet)
+                      ? showDetails.delete(changeSet)
+                      : showDetails.add(changeSet)
                   "
                 >
                   <td v-text="changeSet.id" />
@@ -70,10 +76,7 @@
                     />
                   </td>
                 </tr>
-                <tr
-                  v-if="showDetails[changeSet.checksum]"
-                  :key="`${ctxName}-${name}-${changeSet.id}-details`"
-                >
+                <tr v-if="showDetails.has(changeSet)">
                   <td colspan="6">
                     <table class="table is-fullwidth">
                       <tbody>
@@ -133,7 +136,7 @@ export default {
     hasLoaded: false,
     error: null,
     contexts: null,
-    showDetails: {},
+    showDetails: new Set(),
   }),
   computed: {},
   created() {
