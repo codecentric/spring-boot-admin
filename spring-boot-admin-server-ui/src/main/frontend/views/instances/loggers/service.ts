@@ -37,7 +37,7 @@ export class InstanceLoggers {
       errors: [],
       levels: loggerConfig.levels,
       loggers: convertLoggers(loggerConfig.loggers, this.instance.id),
-      groups: convertLoggers(loggerConfig.groups, this.instance.id),
+      groups: convertLoggers(loggerConfig.groups ?? {}, this.instance.id),
     };
   }
 
@@ -63,23 +63,27 @@ export class ApplicationLoggers {
         instanceId: r.instanceId,
         error: 'HTTP Status ' + r.status,
       }));
-    const loggers = Object.entries(
-      groupBy(
-        flatMap(successful, (r) =>
-          convertLoggers(r.body.loggers, r.instanceId),
+    const collect = (field: 'loggers' | 'groups') =>
+      Object.entries(
+        groupBy(
+          flatMap(successful, (r) =>
+            convertLoggers(r.body[field] ?? {}, r.instanceId),
+          ),
+          (l) => l.name,
         ),
-        (l) => l.name,
-      ),
-    ).map(([name, configs]) => ({
-      name,
-      level: flatMap(configs, (c) => c.level),
-    }));
+      ).map(([name, configs]) => ({
+        name,
+        level: flatMap(configs, (c) => c.level),
+      }));
     const levels = union(...successful.map((r) => r.body.levels));
 
     return {
       errors,
       levels,
-      loggers,
+      loggers: collect('loggers'),
+      groups: collect('groups').filter(
+        (group) => group.level.length === responses.length,
+      ),
     };
   }
 

@@ -117,6 +117,49 @@ describe('ApplicationLoggers', () => {
   };
   const service = new ApplicationLoggers(application);
 
+  it('exposes a logging group only when every target reports it', async () => {
+    const responses = [
+      {
+        instanceId: 'east',
+        status: 200,
+        body: {
+          levels: ['INFO'],
+          loggers: {},
+          groups: {
+            sql: { configuredLevel: 'INFO', members: ['org.hibernate.SQL'] },
+            canary: { members: ['com.example'] },
+          },
+        },
+      },
+      {
+        instanceId: 'west',
+        status: 200,
+        body: {
+          levels: ['DEBUG'],
+          loggers: {},
+          groups: {
+            sql: { configuredLevel: 'DEBUG', members: ['org.hibernate.SQL'] },
+          },
+        },
+      },
+    ];
+    application.fetchLoggers.mockResolvedValue({ responses });
+    const { groups } = await service.fetchLoggers();
+    expect(groups).toEqual([
+      {
+        name: 'sql',
+        level: [
+          { instanceId: 'east', ...responses[0].body.groups.sql },
+          { instanceId: 'west', ...responses[1].body.groups.sql },
+        ],
+      },
+    ]);
+    application.fetchLoggers.mockResolvedValue({
+      responses: [...responses, { instanceId: 'north', status: 503 }],
+    });
+    expect((await service.fetchLoggers()).groups).toEqual([]);
+  });
+
   it('configures the logger on all instances', async () => {
     application.configureLogger.mockResolvedValue({
       responses: [
@@ -197,6 +240,7 @@ describe('ApplicationLoggers', () => {
     expect(cfg).toEqual({
       errors: [],
       levels: ['TRACE', 'FATAL', 'INFO'],
+      groups: [],
       loggers: [
         {
           name: 'ROOT',
