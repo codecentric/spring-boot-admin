@@ -4,11 +4,13 @@ export class MBeanDescriptor {
     this.raw = raw;
   }
 
-  static parse(raw) {
-    const attributes = raw
-      .split(',')
-      .map((attribute) => attribute.split('='))
-      .map(([name, value]) => ({ name, value }));
+  static parse(raw: string) {
+    // A quoted ObjectName value may contain commas, equals signs and escaped quotes.
+    const properties = /([^=,]+)=("(?:\\.|[^"\\])*"|[^,]*)/g;
+    const attributes = Array.from(
+      raw.matchAll(properties),
+      ([, name, value]) => ({ name, value }),
+    );
     const displayName = attributes
       .map(({ value }) => value)
       .join(' ')
