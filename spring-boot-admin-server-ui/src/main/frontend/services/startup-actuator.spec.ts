@@ -51,6 +51,25 @@ describe('StartupActuatorService', () => {
     });
   });
 
+  it('links a wide startup trace without scanning every event for each step', () => {
+    let parentReads = 0;
+    const events = Array.from({ length: 512 }, (_, id) => ({
+      duration: 'PT0.001S',
+      startupStep: {
+        id,
+        tags: [],
+        get parentId() {
+          parentReads++;
+          return id === 0 ? undefined : 0;
+        },
+      },
+    }));
+    const tree = StartupActuatorService.parseAsTree({ timeline: { events } });
+    expect(tree.getById(0).startupStep.children).toHaveLength(511);
+    expect(tree.getPath(511)).toEqual([511, 0]);
+    expect(parentReads).toBeLessThan(events.length * 4);
+  });
+
   it('should add parents as reference', () => {
     const tree = StartupActuatorService.parseAsTree(data);
     const child = tree.getById(8);
