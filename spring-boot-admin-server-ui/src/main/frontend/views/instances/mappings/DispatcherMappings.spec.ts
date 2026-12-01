@@ -24,10 +24,13 @@ describe('DispatcherMappings.vue', () => {
                       '(Ljavax/servlet/http/HttpServletRequest;Ljavax/servlet/http/HttpServletResponse;)Ljava/util/Map;',
                   },
                   requestMappingConditions: {
-                    consumes: [],
-                    headers: [],
+                    consumes: [{ mediaType: 'application/xml', negated: true }],
+                    headers: [{ name: 'X-Preview', negated: true }],
                     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-                    params: [],
+                    params: [
+                      { name: 'mode', value: 'legacy', negated: true },
+                      { name: 'tenant', negated: false },
+                    ],
                     patterns: ['/actuator'],
                     produces: [
                       {
@@ -57,6 +60,16 @@ describe('DispatcherMappings.vue', () => {
     it('should render endpoint path', async () => {
       const path = await screen.getByRole('cell', { name: '/actuator' });
       expect(path).toBeVisible();
+    });
+
+    it('renders the Spring conditions that exclude a request', () => {
+      expect(
+        screen.getByRole('cell', { name: '!application/xml' }),
+      ).toBeVisible();
+      expect(screen.getByRole('cell', { name: '!X-Preview' })).toBeVisible();
+      expect(
+        screen.getByRole('cell', { name: 'mode!=legacy, tenant' }),
+      ).toBeVisible();
     });
 
     it('should render produces information', async () => {
