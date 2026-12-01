@@ -1,3 +1,4 @@
+import { screen } from '@testing-library/vue';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,6 +70,37 @@ describe('DetailsProcess polling lifecycle', () => {
     expect(instance.fetchMetric).not.toHaveBeenCalledWith('process.cpu.usage');
     expect(instance.fetchMetric).not.toHaveBeenCalledWith('system.cpu.usage');
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('keeps process info and genuine zero readings when other meters are disabled', async () => {
+    const instance = createInstance();
+    vi.mocked(instance.fetchInfo).mockResolvedValue({
+      data: { process: { pid: 4312, owner: 'orders' } },
+    } as any);
+    vi.mocked(instance.fetchMetric).mockImplementation(async (name) => {
+      if (name === 'process.uptime' || name === 'system.cpu.usage')
+        return undefined;
+      return {
+        data: {
+          measurements: [{ value: name === 'process.cpu.usage' ? 0 : 4 }],
+        },
+      } as any;
+    });
+    render(DetailsProcess, { props: { instance } });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('orders')).toBeVisible();
+    expect(screen.getByText('4')).toBeVisible();
+    expect(
+      screen
+        .getByText('instances.details.process.process_cpu_usage')
+        .closest('dl'),
+    ).toHaveTextContent('0%');
+    expect(
+      screen
+        .getByText('instances.details.process.system_cpu_usage')
+        .closest('dl'),
+    ).toHaveTextContent('-');
   });
 
   it('polls after initialization and stops on unmount', async () => {

@@ -50,7 +50,7 @@
     </template>
     <div>
       <sba-alert v-if="error" :error="error" :title="$t('term.fetch_failed')" />
-      <div v-else class="-mx-4 -my-3">
+      <div class="-mx-4 -my-3">
         <sba-key-value-table :map="tableData" skip-null-values>
           <template #uptime="value">
             <process-uptime :value="value.value" />
@@ -134,6 +134,11 @@ const tableData = computed<TableDataMap>(() => {
     maximumFractionDigits: 2,
   });
 
+  const formatCpuLoad = (value: number | null) =>
+    value !== null && Number.isFinite(value)
+      ? `${formatNumber.format(value * 100)}%`
+      : '-';
+
   return {
     pid: {
       label: t('instances.details.process.pid'),
@@ -149,19 +154,18 @@ const tableData = computed<TableDataMap>(() => {
     },
     uptime: {
       label: t('instances.details.process.uptime'),
-      value: toMillis(uptime.value.value, uptime.value.baseUnit),
+      value:
+        uptime.value.value == null
+          ? null
+          : toMillis(uptime.value.value, uptime.value.baseUnit),
     },
     processCpuLoad: {
       label: t('instances.details.process.process_cpu_usage'),
-      value: isNaN(processCpuLoad.value)
-        ? '-'
-        : `${formatNumber.format(processCpuLoad.value * 100)}%`,
+      value: formatCpuLoad(processCpuLoad.value),
     },
     systemCpuLoad: {
       label: t('instances.details.process.system_cpu_usage'),
-      value: isNaN(systemCpuLoad.value)
-        ? '-'
-        : `${formatNumber.format(systemCpuLoad.value * 100)}%`,
+      value: formatCpuLoad(systemCpuLoad.value),
     },
     cpus: {
       label: t('instances.details.process.cpus'),
@@ -171,17 +175,19 @@ const tableData = computed<TableDataMap>(() => {
 });
 
 // Hilfsfunktionen
-const fetchMetric = async (name: string): Promise<MetricResponse> => {
+const fetchMetric = async (
+  name: string,
+): Promise<MetricResponse | undefined> => {
   const response = await props.instance.fetchMetric(name);
-  return response.data;
+  return response?.data;
 };
 
 const fetchUptime = async (): Promise<void> => {
   try {
     const response = await fetchMetric('process.uptime');
     uptime.value = {
-      value: response.measurements[0].value,
-      baseUnit: response.baseUnit,
+      value: response?.measurements[0].value ?? null,
+      baseUnit: response?.baseUnit ?? null,
     };
   } catch (err) {
     error.value = err instanceof Error ? err : new Error('Unknown error');
@@ -203,7 +209,7 @@ const fetchPid = async (): Promise<void> => {
 const fetchCpuCount = async (): Promise<void> => {
   try {
     const response = await fetchMetric('system.cpu.count');
-    systemCpuCount.value = response.measurements[0].value;
+    systemCpuCount.value = response?.measurements[0].value ?? null;
   } catch (err) {
     console.warn('Fetching Cpu Count failed:', err);
   }
@@ -232,14 +238,14 @@ const fetchCpuLoadMetrics = async (): Promise<CpuLoadMetrics> => {
 
   try {
     const response = await fetchProcessCpuLoad;
-    processCpuLoadValue = response.measurements[0].value;
+    processCpuLoadValue = response?.measurements[0].value ?? null;
   } catch (err) {
     console.warn('Fetching Process CPU Load failed:', err);
   }
 
   try {
     const response = await fetchSystemCpuLoad;
-    systemCpuLoadValue = response.measurements[0].value;
+    systemCpuLoadValue = response?.measurements[0].value ?? null;
   } catch (err) {
     console.warn('Fetching System CPU Load failed:', err);
   }
