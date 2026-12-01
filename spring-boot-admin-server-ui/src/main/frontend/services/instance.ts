@@ -68,8 +68,7 @@ class Instance {
     this.axios.interceptors.response.use(
       (response) => response,
       redirectOn401(
-        (error) =>
-          !isInstanceActuatorRequest(error.config.baseURL + error.config.url),
+        (error) => !isInstanceActuatorRequest(this.axios.getUri(error.config)),
       ),
     );
     registerErrorToastInterceptor(this.axios);
