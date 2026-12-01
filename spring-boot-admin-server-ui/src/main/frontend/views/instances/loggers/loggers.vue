@@ -87,7 +87,7 @@
     </template>
 
     <sba-panel
-      v-if="loggerConfig.groups"
+      v-if="loggerConfig.groups?.length"
       :title="t('instances.loggers.group.label')"
     >
       <loggers-list
