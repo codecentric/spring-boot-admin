@@ -175,12 +175,17 @@ export default {
     },
     mediaTypePredicates(types) {
       return types
-        .map((p) => `${p.negate ? '!' : ''}${p.mediaType}`)
+        .map((p) => `${p.negated ? '!' : ''}${p.mediaType}`)
         .join(', ');
     },
     paramPredicates(params) {
       return params
-        .map((p) => `${p.name}: ${p.negate ? '!' : ''}${p.value}`)
+        .map(({ name, value, negated }) => {
+          if (value == null) {
+            return negated ? `!${name}` : name;
+          }
+          return `${name}${negated ? '!=' : '='}${value}`;
+        })
         .join(', ');
     },
   },
