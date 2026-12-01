@@ -50,6 +50,7 @@ class Instance {
   public registration: Registration;
   public endpoints: Endpoint[] = [];
   public availableMetrics: string[] = [];
+  private pendingMetricIndex?: Promise<AxiosResponse>;
   public tags: { [key: string]: string }[];
   public statusTimestamp: string;
   public version?: number;
@@ -178,9 +179,14 @@ class Instance {
   }
 
   async fetchMetrics() {
-    const response = await this.axios.get(uri`actuator/metrics`);
-    this.availableMetrics = response?.data?.names ?? [];
-    return response;
+    this.pendingMetricIndex ??= this.axios.get(uri`actuator/metrics`);
+    try {
+      const response = await this.pendingMetricIndex;
+      this.availableMetrics = response?.data?.names ?? [];
+      return response;
+    } finally {
+      this.pendingMetricIndex = undefined;
+    }
   }
 
   async fetchMetric(
