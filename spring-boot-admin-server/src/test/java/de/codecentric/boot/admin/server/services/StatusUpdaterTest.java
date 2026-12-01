@@ -17,6 +17,7 @@
 package de.codecentric.boot.admin.server.services;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -345,7 +346,19 @@ class StatusUpdaterTest {
 	}
 
 	@Test
-	void should_handle_missing_groups_in_health_response() {
+	void should_keep_known_groups_on_gateway_error() {
+		this.healthGroupsCache.updateGroups(this.instanceId, List.of("readiness"));
+		this.wireMock.stubFor(get("/health").willReturn(
+				status(502).withHeader("Content-Type", "application/json").withBody("{\"error\":\"Bad Gateway\"}")));
+
+		StepVerifier.create(this.updater.updateStatus(this.instanceId)).verifyComplete();
+
+		assertThat(this.healthGroupsCache.getGroups(this.instanceId)).containsExactly("readiness");
+	}
+
+	@Test
+	void should_remove_previous_groups_when_health_no_longer_advertises_them() {
+		this.healthGroupsCache.updateGroups(this.instanceId, List.of("readiness"));
 		String body = "{ \"status\" : \"UP\" }";
 		this.wireMock.stubFor(
 				get("/health").willReturn(okForContentType(ApiVersion.LATEST.getProducedMimeType().toString(), body)

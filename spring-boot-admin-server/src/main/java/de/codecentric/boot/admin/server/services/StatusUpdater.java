@@ -171,13 +171,19 @@ public class StatusUpdater {
 	}
 
 	private void extractAndCacheHealthGroups(InstanceId instanceId, Map<String, Object> body) {
-		if (this.healthGroupsCache != null && instanceId != null && body.get("groups") instanceof List<?> groupsList) {
+		if (this.healthGroupsCache == null || instanceId == null) {
+			return;
+		}
+		if (body.get("groups") instanceof List<?> groupsList) {
 			List<String> groups = groupsList.stream()
 				.filter(String.class::isInstance)
 				.map(String.class::cast)
 				.distinct()
 				.toList();
 			this.healthGroupsCache.updateGroups(instanceId, groups);
+		}
+		else if (body.get("status") instanceof String && !body.containsKey("groups")) {
+			this.healthGroupsCache.remove(instanceId);
 		}
 	}
 
