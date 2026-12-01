@@ -166,6 +166,17 @@ class StatusUpdaterTest {
 	}
 
 	@Test
+	void should_complete_health_check_with_one_second_poll_interval() {
+		this.wireMock.stubFor(get("/health").willReturn(ok().withFixedDelay(25)));
+
+		StepVerifier.create(this.updater.timeout(Duration.ofSeconds(1)).updateStatus(this.instanceId)).verifyComplete();
+
+		StepVerifier.create(this.repository.find(this.instanceId))
+			.assertNext((app) -> assertThat(app.getStatusInfo().getStatus()).isEqualTo("UP"))
+			.verifyComplete();
+	}
+
+	@Test
 	void should_change_status_to_up() {
 		this.wireMock.stubFor(get("/health").willReturn(ok()));
 

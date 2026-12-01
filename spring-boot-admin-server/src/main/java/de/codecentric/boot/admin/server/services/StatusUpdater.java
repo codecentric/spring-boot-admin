@@ -105,7 +105,9 @@ public class StatusUpdater {
 	 * request. This prevents flakiness of health checks.
 	 */
 	private Duration getTimeoutWithMargin() {
-		return this.timeout.minusSeconds(1).abs();
+		Duration margin = this.timeout.dividedBy(10);
+		return (margin.compareTo(Duration.ofSeconds(1)) < 0) ? this.timeout.minus(margin)
+				: this.timeout.minusSeconds(1);
 	}
 
 	protected Mono<StatusInfo> convertStatusInfo(ClientResponse response) {
