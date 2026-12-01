@@ -30,37 +30,39 @@ function mapDuration(duration) {
 
 export const StartupActuatorService = {
   parseAsTree(data) {
-    const events = data.timeline.events || [];
-    const eventsForTree = events
-      .sort((a, b) => a.startupStep.id - b.startupStep.id)
-      .map((event) => {
-        event.startupStep.parent = this.getById(
-          events,
-          event.startupStep.parentId,
-        );
-        event.startupStep.children = this.getByParentId(
-          events,
-          event.startupStep.id,
-        );
+    const events = (data.timeline.events || []).sort(
+      (a, b) => a.startupStep.id - b.startupStep.id,
+    );
+    const byId = new Map<number, (typeof events)[number]>();
+    for (const event of events) {
+      const step = event.startupStep;
+      byId.set(step.id, event);
+      step.children = [];
+      step.tags = step.tags.map(this.parseTag);
+      event.duration = mapDuration(event.duration);
+    }
 
-        event.startupStep.tags = event.startupStep.tags.map(this.parseTag);
-        event.duration = mapDuration(event.duration);
+    const pending = [];
+    for (const event of events) {
+      const step = event.startupStep;
+      step.parent = byId.get(step.parentId);
+      if (step.parent) {
+        step.parent.startupStep.children.push(event);
+      } else {
+        step.depth = 0;
+        pending.push(event);
+      }
+    }
 
-        event.startupStep.depth = 0;
+    while (pending.length) {
+      const { startupStep } = pending.pop();
+      for (const child of startupStep.children) {
+        child.startupStep.depth = startupStep.depth + 1;
+        pending.push(child);
+      }
+    }
 
-        return event;
-      })
-      .map((event) => {
-        let parent = event.startupStep.parent;
-        while (parent !== null && parent !== undefined) {
-          parent = parent.startupStep.parent;
-          event.startupStep.depth++;
-        }
-
-        return event;
-      });
-
-    return new StartupActuatorEventTree(eventsForTree);
+    return new StartupActuatorEventTree(events);
   },
   getById(events, id) {
     return (events || []).find((event) => event.startupStep.id === id);
