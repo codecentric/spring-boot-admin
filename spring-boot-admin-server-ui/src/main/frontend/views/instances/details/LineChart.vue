@@ -144,10 +144,8 @@ export default {
                       strokeStyle: style.borderColor,
                       lineWidth: 2,
                       pointStyle,
-                      hidden: !chart.getDataVisibility(i),
-
-                      // Extra data used for toggling the correct item
-                      index: i,
+                      hidden: !chart.isDatasetVisible(i),
+                      datasetIndex: i,
                     };
                   });
                 }
