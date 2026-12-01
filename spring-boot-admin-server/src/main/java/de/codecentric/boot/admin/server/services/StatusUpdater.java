@@ -21,7 +21,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.logging.Level;
 
@@ -142,7 +141,10 @@ public class StatusUpdater {
 		}
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("status", httpStatus.value());
-		details.put("error", Objects.requireNonNull(HttpStatus.resolve(httpStatus.value())).getReasonPhrase());
+		HttpStatus status = HttpStatus.resolve(httpStatus.value());
+		if (status != null) {
+			details.put("error", status.getReasonPhrase());
+		}
 		if (body.get("details") instanceof Map) {
 			details.putAll((Map<? extends String, ?>) body.get("details"));
 		}
