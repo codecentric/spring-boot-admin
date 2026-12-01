@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
@@ -82,11 +83,17 @@ public class SnapshottingInstanceRepository extends EventsourcingInstanceReposit
 	}
 
 	public void start() {
-		Flux<InstanceEvent> initialEvents = this.eventStore.findAll()
+		// Start capturing live events before reading history and apply them after replay.
+		Sinks.Many<InstanceEvent> liveEvents = Sinks.many().unicast().onBackpressureBuffer();
+		Disposable liveSubscription = Flux.from(this.eventStore)
+			.subscribe(liveEvents::tryEmitNext, liveEvents::tryEmitError, liveEvents::tryEmitComplete);
+		Flux<InstanceEvent> initialEvents = Flux.defer(this.eventStore::findAll)
 			.groupBy(InstanceEvent::getInstance)
 			// Each group waits for the entire history before emitting its sorted events.
 			.flatMap((events) -> events.sort(byVersion), Integer.MAX_VALUE);
-		this.subscription = initialEvents.concatWith(this.eventStore).subscribe(this::updateSnapshot);
+		this.subscription = initialEvents.concatWith(liveEvents.asFlux())
+			.doFinally((signal) -> liveSubscription.dispose())
+			.subscribe(this::updateSnapshot);
 	}
 
 	public void stop() {
