@@ -56,6 +56,21 @@ describe('ExchangesChart – time range selection', () => {
     return { ...result, chartEl, vm, fire };
   };
 
+  it('keeps the time scale sparse across idle periods and shows current bucket statistics', async () => {
+    const first = makeExchange('2026-03-02T09:00:00Z');
+    const last = makeExchange('2026-03-02T11:00:00Z', 500);
+    const { vm, rerender } = renderChart([first]);
+    await rerender({ exchanges: [last, last, first] });
+    expect(vm.chartData.map((b) => [b.timeStart, b.totalCount])).toEqual([
+      [first.timestamp.valueOf(), 1],
+      [last.timestamp.valueOf(), 2],
+    ]);
+    const footer = vm.chart.options.plugins.tooltip.callbacks.footer([
+      { dataIndex: 1 },
+    ]);
+    expect(footer[0]).toContain('2');
+  });
+
   describe('selection overlay', () => {
     it('is not shown initially', () => {
       const { container } = renderChart();
