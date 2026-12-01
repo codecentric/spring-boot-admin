@@ -92,7 +92,7 @@ class PagerdutyNotifierTest {
 	}
 
 	@Test
-	void test_onApplicationEvent_trigger() {
+	void shouldTriggerDownAlertWhenInstanceHasAlreadyRecovered() {
 		StepVerifier
 			.create(notifier
 				.notify(new InstanceStatusChangedEvent(INSTANCE.getId(), INSTANCE.getVersion() + 1, StatusInfo.ofUp())))
@@ -100,7 +100,7 @@ class PagerdutyNotifierTest {
 		reset(restTemplate);
 
 		StatusInfo down = StatusInfo.ofDown();
-		when(repository.find(INSTANCE.getId())).thenReturn(Mono.just(INSTANCE.withStatusInfo(down)));
+		when(repository.find(INSTANCE.getId())).thenReturn(Mono.just(INSTANCE.withStatusInfo(StatusInfo.ofUp())));
 		StepVerifier
 			.create(notifier.notify(new InstanceStatusChangedEvent(INSTANCE.getId(), INSTANCE.getVersion() + 2, down)))
 			.verifyComplete();

@@ -47,7 +47,7 @@ public class PagerdutyNotifier extends AbstractStatusChangeNotifier {
 	public static final URI DEFAULT_URI = URI
 		.create("https://events.pagerduty.com/generic/2010-04-15/create_event.json");
 
-	private static final String DEFAULT_DESCRIPTION = "#{instance.registration.name}/#{instance.id} is #{instance.statusInfo.status}";
+	private static final String DEFAULT_DESCRIPTION = "#{instance.registration.name}/#{instance.id} is #{event.statusInfo.status}";
 
 	private final SpelExpressionParser parser = new SpelExpressionParser();
 
