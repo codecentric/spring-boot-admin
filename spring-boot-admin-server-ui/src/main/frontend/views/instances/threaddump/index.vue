@@ -90,9 +90,10 @@ export default {
           };
         } else {
           const entry = this.threads[thread.threadId];
+          const current = entry.timeline[entry.timeline.length - 1];
+          current.end = now;
           if (entry.threadState !== thread.threadState) {
             entry.threadState = thread.threadState;
-            entry.timeline[entry.timeline.length - 1].end = now;
             entry.timeline.push({
               start: now,
               end: now,
@@ -100,7 +101,7 @@ export default {
               threadState: thread.threadState,
             });
           } else {
-            entry.timeline[entry.timeline.length - 1].end = now;
+            current.details = thread;
           }
         }
       });
