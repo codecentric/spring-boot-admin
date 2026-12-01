@@ -29,7 +29,7 @@ type BrowserNotificationOptions = NotificationOptions & {
 };
 
 export const buildInstanceDetailsUrl = (instanceId: string) =>
-  uri`/instances/${instanceId}/details`;
+  new URL(uri`instances/${instanceId}/details`, document.baseURI).href;
 
 export const findChangedInstanceId = (
   application: Application,

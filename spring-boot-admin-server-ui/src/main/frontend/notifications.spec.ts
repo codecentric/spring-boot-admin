@@ -29,9 +29,26 @@ const createApplication = (
 
 describe('notifications', () => {
   describe('buildInstanceDetailsUrl', () => {
+    it('opens the instance underneath the deployed admin context path', () => {
+      const base = document.createElement('base');
+      base.href = '/platform/admin/';
+      document.head.prepend(base);
+      try {
+        const target = new URL(
+          buildInstanceDetailsUrl('orders east'),
+          document.baseURI,
+        );
+        expect(target.pathname).toBe(
+          '/platform/admin/instances/orders%20east/details',
+        );
+      } finally {
+        base.remove();
+      }
+    });
+
     it('builds instance details path', () => {
       expect(buildInstanceDetailsUrl('abc123')).toBe(
-        '/instances/abc123/details',
+        new URL('/instances/abc123/details', document.baseURI).href,
       );
     });
   });
