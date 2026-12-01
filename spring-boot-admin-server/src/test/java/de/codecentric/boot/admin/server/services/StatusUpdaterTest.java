@@ -240,6 +240,20 @@ class StatusUpdaterTest {
 	}
 
 	@Test
+	void should_report_unrecognized_gateway_status_as_down() {
+		this.wireMock
+			.stubFor(get("/health").willReturn(status(520).withHeader("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+				.withBody("{\"upstream\":\"orders\"}")));
+
+		StepVerifier.create(this.updater.updateStatus(this.instanceId)).verifyComplete();
+		StepVerifier.create(this.repository.find(this.instanceId)).assertNext((app) -> {
+			assertThat(app.getStatusInfo().getStatus()).isEqualTo("DOWN");
+			assertThat(app.getStatusInfo().getDetails()).containsEntry("status", 520)
+				.containsEntry("upstream", "orders");
+		}).verifyComplete();
+	}
+
+	@Test
 	void should_change_status_to_offline() {
 		this.wireMock.stubFor(get("/health").willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
 
