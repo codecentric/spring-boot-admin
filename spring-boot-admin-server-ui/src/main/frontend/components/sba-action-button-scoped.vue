@@ -37,7 +37,11 @@
       <slot v-if="!refreshStatus" name="default" />
 
       <slot v-if="refreshStatus === 'completed'" name="completed" />
-      <slot v-if="refreshStatus === 'failed'" name="failed" />
+      <slot
+        v-if="refreshStatus === 'failed'"
+        name="failed"
+        :error="actionError"
+      />
       <slot v-if="refreshStatus === 'executing'" name="executing">
         <svg
           class="inline w-5 h-5 text-gray-900 animate-spin"
@@ -87,6 +91,7 @@ export default {
     return {
       status: null,
       refreshStatus: '',
+      actionError: null,
       currentScope: ActionScope.INSTANCE,
       refreshTimeout: null,
     };
@@ -105,13 +110,18 @@ export default {
     },
     click() {
       this.refreshStatus = 'executing';
+      this.actionError = null;
 
       from(this.actionFn(this.currentScope))
         .pipe(
           listen((status) => (this.refreshStatus = status)),
           finalize(() => this.resetRefreshState()),
         )
-        .subscribe();
+        .subscribe({
+          error: (error) => {
+            this.actionError = error;
+          },
+        });
     },
     emitScopeChanged(scope) {
       this.$emit('scopeChanged', scope);

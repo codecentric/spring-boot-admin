@@ -28,8 +28,10 @@
             <template #completed>
               <span v-text="$t('term.execution_successful')" />
             </template>
-            <template #failed>
-              <span v-text="$t('term.execution_failed')" />
+            <template #failed="{ error: evictionError }">
+              <span
+                v-text="evictionError?.message || $t('term.execution_failed')"
+              />
             </template>
             <template #default>
               <font-awesome-icon icon="trash" />&nbsp;

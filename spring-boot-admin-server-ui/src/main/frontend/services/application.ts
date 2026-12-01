@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AxiosInstance } from 'axios';
+import { AxiosInstance, AxiosResponse } from 'axios';
 import { sortBy } from 'lodash-es';
 import { Observable, from, switchMap } from 'rxjs';
 
@@ -47,6 +47,23 @@ export const convertBody = (responses: any[]) =>
     }
     return res;
   });
+
+const checkCacheEviction = (
+  response: AxiosResponse<{ instanceId: string; status: number }[]>,
+) => {
+  const failed = response.data.filter(
+    ({ status }) => status < 200 || status >= 300,
+  );
+  if (failed.length) {
+    throw new Error(
+      'Cache eviction failed on ' +
+        failed
+          .map(({ instanceId, status }) => `${instanceId} (HTTP ${status})`)
+          .join(', '),
+    );
+  }
+  return response;
+};
 
 export const getStatusInfo = (applications: Application[]) => {
   const instances = applications.flatMap(
@@ -232,13 +249,15 @@ class Application {
   }
 
   async clearCaches() {
-    return this.axios.delete(uri`actuator/caches`);
+    return this.axios.delete(uri`actuator/caches`).then(checkCacheEviction);
   }
 
   async clearCache(name: string, cacheManager?: string) {
-    return this.axios.delete(uri`actuator/caches/${name}`, {
-      params: { cacheManager: cacheManager },
-    });
+    return this.axios
+      .delete(uri`actuator/caches/${name}`, {
+        params: { cacheManager: cacheManager },
+      })
+      .then(checkCacheEviction);
   }
 
   shutdown() {
