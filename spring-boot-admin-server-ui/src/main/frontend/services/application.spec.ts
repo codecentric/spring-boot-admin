@@ -13,9 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it } from 'vitest';
 
-import { convertBody, hasMatchingContentType } from './application';
+import Application, {
+  convertBody,
+  hasMatchingContentType,
+} from './application';
+
+import { server } from '@/mocks/server';
 
 describe('hasMatchingContentType', () => {
   it('should match content-type', () => {
@@ -64,5 +70,42 @@ describe('convertBody', () => {
         { body: '{"foo": "bar"}', contentType: 'application/json' },
       ]),
     ).toEqual([{ body: { foo: 'bar' }, contentType: 'application/json' }]);
+  });
+});
+
+describe('application cache eviction', () => {
+  const application = new Application({ name: 'orders', instances: [] });
+  it.each(['all', 'named'])(
+    'reports a failed replica when clearing %s caches',
+    async (scope) => {
+      const path =
+        scope === 'all' ? '*/actuator/caches' : '*/actuator/caches/prices';
+      server.use(
+        http.delete(path, () =>
+          HttpResponse.json([
+            { instanceId: 'east', status: 204 },
+            { instanceId: 'west', status: 503 },
+          ]),
+        ),
+      );
+      const result =
+        scope === 'all'
+          ? application.clearCaches()
+          : application.clearCache('prices', 'default');
+      await expect(result).rejects.toThrow(/west.*503/);
+    },
+  );
+  it('completes when every replica evicts the cache', async () => {
+    server.use(
+      http.delete('*/actuator/caches', () =>
+        HttpResponse.json([
+          { instanceId: 'east', status: 204 },
+          { instanceId: 'west', status: 200 },
+        ]),
+      ),
+    );
+    await expect(application.clearCaches()).resolves.toMatchObject({
+      status: 200,
+    });
   });
 });

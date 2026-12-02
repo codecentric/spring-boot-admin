@@ -48,7 +48,7 @@
             />
             <span
               v-else-if="clearing[cache.key] === 'failed'"
-              v-text="$t('term.failed')"
+              v-text="clearErrors[cache.key] || $t('term.failed')"
             />
             <span v-else>
               <font-awesome-icon icon="trash" class="mr-2" />
@@ -75,7 +75,6 @@ import { ActionScope } from '@/components/ActionScope';
 
 import Application from '@/services/application';
 import Instance from '@/services/instance';
-import { concatMap, listen, of, tap } from '@/utils/rxjs';
 
 export default {
   name: 'CachesList',
@@ -104,7 +103,7 @@ export default {
   emits: ['cleared'],
   data: () => ({
     clearing: {},
-    clearingAll: null,
+    clearErrors: {},
     clearTimeouts: {},
   }),
   beforeUnmount() {
@@ -116,44 +115,27 @@ export default {
     this.clearTimeouts = {};
   },
   methods: {
-    clearCache(cache) {
-      this._clearCache(cache)
-        .pipe(
-          listen((status) => {
-            this.clearing = {
-              ...this.clearing,
-              [cache.key]: status,
-            };
-          }),
-        )
-        .subscribe({
-          complete: () => {
-            this.clearTimeouts[cache.key] = setTimeout(() => {
-              delete this.clearing[cache.key];
-              delete this.clearTimeouts[cache.key];
-              this.clearing = { ...this.clearing };
-            }, 2500);
-            return this.$emit('cleared', cache.key);
-          },
-        });
-    },
-    _clearCache(cache) {
-      let scope = this.scope;
-      return of(cache).pipe(
-        concatMap(async (cache) => {
-          if (scope === ActionScope.APPLICATION) {
-            await this.application.clearCache(cache.name, cache.cacheManager);
-          } else {
-            await this.instance.clearCache(cache.name, cache.cacheManager);
-          }
-          return cache.key;
-        }),
-        tap({
-          error: (error) => {
-            console.warn(`Clearing cache ${cache.key} failed:`, error);
-          },
-        }),
-      );
+    async clearCache(cache) {
+      this.clearing[cache.key] = 'executing';
+      try {
+        const target =
+          this.scope === ActionScope.APPLICATION
+            ? this.application
+            : this.instance;
+        await target.clearCache(cache.name, cache.cacheManager);
+        this.clearing[cache.key] = 'completed';
+        this.$emit('cleared', cache.key);
+      } catch (error) {
+        this.clearing[cache.key] = 'failed';
+        this.clearErrors[cache.key] = error.message;
+        console.warn(`Clearing cache ${cache.key} failed:`, error);
+      } finally {
+        this.clearTimeouts[cache.key] = setTimeout(() => {
+          delete this.clearing[cache.key];
+          delete this.clearErrors[cache.key];
+          delete this.clearTimeouts[cache.key];
+        }, 2500);
+      }
     },
   },
 };
