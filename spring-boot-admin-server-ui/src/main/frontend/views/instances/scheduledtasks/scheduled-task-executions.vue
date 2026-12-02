@@ -19,6 +19,10 @@
       :class="`status-badge ${task.lastExecution.status.toLowerCase()}`"
       v-text="task.lastExecution.status"
     />
+    <div v-if="task.lastExecution?.exception" class="mt-1 break-words">
+      <code v-text="task.lastExecution.exception.type" />
+      <div v-text="task.lastExecution.exception.message" />
+    </div>
   </td>
 </template>
 

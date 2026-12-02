@@ -54,3 +54,18 @@ it('shows cron and custom triggers together', async () => {
     screen.getByText(scheduledtasksResponse.custom[0].trigger),
   ).toBeVisible();
 });
+
+it('shows the reason reported for a failed execution next to its status', async () => {
+  server.use(
+    http.get('*/actuator/scheduledtasks', () =>
+      HttpResponse.json(scheduledtasksResponse),
+    ),
+  );
+  render(ScheduledTasks, {
+    props: { instance: new Application(applications[0]).instances[0] },
+  });
+  const message = await screen.findByText('Failed while running custom task');
+  const row = message.closest('tr');
+  expect(row).toHaveTextContent('ERROR');
+  expect(row).toHaveTextContent('java.lang.IllegalStateException');
+});
