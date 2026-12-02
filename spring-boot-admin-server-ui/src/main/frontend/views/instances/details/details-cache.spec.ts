@@ -92,6 +92,26 @@ describe('DetailsCache', () => {
     );
   });
 
+  it('resumes cache readings after a temporary failure', async () => {
+    let calls = 0;
+    server.use(
+      http.get('*/actuator/metrics', () =>
+        HttpResponse.json({ names: ['cache.gets', 'cache.size'] }),
+      ),
+      http.get('*/actuator/metrics/cache.size', () => {
+        calls++;
+        return calls === 1
+          ? new HttpResponse(null, { status: 503 })
+          : HttpResponse.json({ measurements: [{ value: 73 }] });
+      }),
+    );
+    await renderComponent({ cacheChart: stubChart });
+    expect(
+      await screen.findByLabelText('instances.details.cache.size'),
+    ).toHaveTextContent('73');
+    expect(calls).toBeGreaterThan(1);
+  });
+
   it('should render cache name', async () => {
     await renderComponent();
 

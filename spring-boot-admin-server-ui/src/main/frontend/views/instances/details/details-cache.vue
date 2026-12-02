@@ -117,9 +117,7 @@ export default {
     hasLoaded: false,
     error: null,
     current: null,
-    shouldFetchCacheSize: true,
-    shouldFetchCacheHits: true,
-    shouldFetchCacheMisses: true,
+    unavailableMeasurements: new Set(),
     chartData: [],
     currentInstanceId: null,
     currentInstanceUpdateKey: null,
@@ -158,9 +156,7 @@ export default {
         this.error = null;
         this.current = null;
         this.chartData = [];
-        this.shouldFetchCacheSize = true;
-        this.shouldFetchCacheHits = true;
-        this.shouldFetchCacheMisses = true;
+        this.unavailableMeasurements = new Set();
 
         // Restart polling immediately so SSE updates refresh the view.
         if (!firstInit) {
@@ -174,9 +170,9 @@ export default {
     },
     async fetchMetrics() {
       const [hit, miss, size] = await Promise.all([
-        this.fetchCacheHits(),
-        this.fetchCacheMisses(),
-        this.fetchCacheSize(),
+        this.fetchCacheMeasurement('cache.gets', 'hit'),
+        this.fetchCacheMeasurement('cache.gets', 'miss'),
+        this.fetchCacheMeasurement('cache.size'),
       ]);
       return {
         hit: hit,
@@ -185,62 +181,26 @@ export default {
         size,
       };
     },
-    async fetchCacheHits() {
-      if (this.shouldFetchCacheHits) {
-        try {
-          const response = await this.instance.fetchMetric('cache.gets', {
-            [this.cacheTag]: this.cacheName,
-            result: 'hit',
-          });
-          return response.data.measurements[0].value;
-        } catch (error) {
-          this.shouldFetchCacheHits = false;
-          console.warn(
-            `Fetching cache ${this.cacheName} hits failed - error is ignored`,
-            error,
-          );
-          return undefined;
+    async fetchCacheMeasurement(metric, result) {
+      const key = result ?? metric;
+      const unavailable = this.unavailableMeasurements;
+      if (unavailable.has(key)) return;
+      const tags = { [this.cacheTag]: this.cacheName };
+      if (result) tags.result = result;
+      try {
+        const response = await this.instance.fetchMetric(metric, tags, {
+          suppressToast: (error) => error.response?.status === 404,
+        });
+        if (!response) unavailable.add(key);
+        return response?.data.measurements[0].value;
+      } catch (error) {
+        if (error.response?.status === 404) {
+          unavailable.add(key);
         }
-      }
-    },
-    async fetchCacheMisses() {
-      if (this.shouldFetchCacheMisses) {
-        try {
-          const response = await this.instance.fetchMetric('cache.gets', {
-            [this.cacheTag]: this.cacheName,
-            result: 'miss',
-          });
-          return response.data.measurements[0].value;
-        } catch (error) {
-          this.shouldFetchCacheMisses = false;
-          console.warn(
-            `Fetching cache ${this.cacheName} misses failed - error is ignored`,
-            error,
-          );
-          return undefined;
-        }
-      }
-    },
-    async fetchCacheSize() {
-      if (this.shouldFetchCacheSize) {
-        try {
-          const suppressFn = (err) => err.response?.status === 404;
-          const response = await this.instance.fetchMetric(
-            'cache.size',
-            {
-              [this.cacheTag]: this.cacheName,
-            },
-            { suppressToast: suppressFn },
-          );
-          return response.data.measurements[0].value;
-        } catch (error) {
-          this.shouldFetchCacheSize = false;
-          console.warn(
-            `Fetching cache ${this.cacheName} size failed - error is ignored`,
-            error,
-          );
-          return undefined;
-        }
+        console.warn(
+          `Fetching ${key} for cache ${this.cacheName} failed:`,
+          error,
+        );
       }
     },
     calculateMetricsPerInterval(data) {
@@ -272,7 +232,9 @@ export default {
           next: (data) => {
             this.hasLoaded = true;
             this.current = data;
-            this.chartData.push({ ...data, timestamp: moment().valueOf() });
+            if (Number.isFinite(data.hit) && Number.isFinite(data.miss)) {
+              this.chartData.push({ ...data, timestamp: moment().valueOf() });
+            }
           },
           error: (error) => {
             this.hasLoaded = true;
