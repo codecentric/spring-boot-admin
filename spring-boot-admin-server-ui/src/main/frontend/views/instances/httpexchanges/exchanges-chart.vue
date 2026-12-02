@@ -69,7 +69,6 @@ export default {
   emits: ['select'],
   data: () => ({
     chart: null,
-    cachedChartData: [],
     selectionStartX: null,
     selectionEndX: null,
   }),
@@ -88,68 +87,41 @@ export default {
       };
     },
     chartData() {
-      if (this.exchanges.length <= 0) {
-        return [];
-      }
-      const chartData = [];
-      let idx = this.exchanges.length - 1;
-      const oldest =
-        this.exchanges[this.exchanges.length - 1].timestamp.valueOf();
-      const newest = this.exchanges[0].timestamp.valueOf();
-
-      for (
-        let time = Math.floor(oldest.valueOf() / interval) * interval;
-        time <= newest;
-        time += interval
-      ) {
-        const bucket = {
-          timeStart: time,
-          timeEnd: time + interval,
-          totalCount: 0,
-          totalSuccess: 0,
-          totalClientErrors: 0,
-          totalServerErrors: 0,
-          totalTime: 0,
-          maxTime: 0,
-        };
-
-        while (
-          idx >= 0 &&
-          this.exchanges[idx].timestamp.valueOf() < time + interval
-        ) {
-          const exchange = this.exchanges[idx];
-          bucket.totalCount++;
-          if (exchange.isSuccess()) {
-            bucket.totalSuccess++;
-          } else if (exchange.isClientError()) {
-            bucket.totalClientErrors++;
-          } else if (exchange.isServerError()) {
-            bucket.totalServerErrors++;
-          }
-          if (exchange.timeTaken) {
-            let timeTakenInMillis = toMilliseconds(parse(exchange.timeTaken));
-            bucket.totalTime += timeTakenInMillis;
-            bucket.maxTime = Math.max(bucket.maxTime, timeTakenInMillis);
-          }
-          idx--;
+      const buckets = new Map();
+      for (const exchange of this.exchanges) {
+        const timeStart =
+          Math.floor(exchange.timestamp.valueOf() / interval) * interval;
+        let bucket = buckets.get(timeStart);
+        if (!bucket) {
+          bucket = {
+            timeStart,
+            totalCount: 0,
+            totalSuccess: 0,
+            totalClientErrors: 0,
+            totalServerErrors: 0,
+            totalTime: 0,
+            maxTime: 0,
+          };
+          buckets.set(timeStart, bucket);
         }
-        chartData.push(bucket);
-      }
+        bucket.totalCount++;
+        if (exchange.isSuccess()) bucket.totalSuccess++;
+        else if (exchange.isClientError()) bucket.totalClientErrors++;
+        else if (exchange.isServerError()) bucket.totalServerErrors++;
 
-      return chartData;
+        if (exchange.timeTaken) {
+          const millis = toMilliseconds(parse(exchange.timeTaken));
+          bucket.totalTime += millis;
+          bucket.maxTime = Math.max(bucket.maxTime, millis);
+        }
+      }
+      return [...buckets.values()].sort((a, b) => a.timeStart - b.timeStart);
     },
   },
   watch: {
-    chartData: {
-      handler(newData) {
-        this.cachedChartData = JSON.parse(JSON.stringify(newData));
-        this.updateChart();
-      },
-      deep: true,
-    },
+    chartData: 'updateChart',
   },
   mounted() {
-    this.cachedChartData = JSON.parse(JSON.stringify(this.chartData));
     this.initChart();
   },
   beforeUnmount() {
@@ -233,7 +205,6 @@ export default {
     },
     initChart() {
       const ctx = this.$refs.chartCanvas.getContext('2d');
-      const chartDataRef = this.cachedChartData;
 
       this.chart = markRaw(
         new Chart(ctx, {
@@ -264,13 +235,14 @@ export default {
             ],
           },
           options: {
+            datasets: { bar: { maxBarThickness: 24 } },
             responsive: true,
             maintainAspectRatio: false,
             scales: {
               x: {
                 type: 'time',
                 time: {
-                  unit: 'second',
+                  minUnit: 'second',
                   displayFormats: {
                     second: 'HH:mm:ss',
                   },
@@ -298,7 +270,7 @@ export default {
                 callbacks: {
                   footer: (tooltipItems) => {
                     const index = tooltipItems[0].dataIndex;
-                    const bucket = chartDataRef[index];
+                    const bucket = this.chartData[index];
                     if (!bucket) return '';
 
                     const avgTime =
@@ -322,9 +294,9 @@ export default {
       this.updateChart();
     },
     updateChart() {
-      if (!this.chart || !this.cachedChartData) return;
+      if (!this.chart) return;
 
-      const data = this.cachedChartData;
+      const data = this.chartData;
       const labels = data.map((d) => d.timeStart);
       const successData = data.map((d) => d.totalSuccess);
       const clientErrorData = data.map((d) => d.totalClientErrors);
