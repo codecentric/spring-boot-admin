@@ -69,8 +69,7 @@ const hasData = computed(
   () => state.jobDetails.length > 0 || state.triggerDetails.length > 0,
 );
 const activeTriggerCount = computed(
-  () =>
-    state.triggerDetails.filter((t) => t.state && t.state !== 'PAUSED').length,
+  () => state.triggerDetails.filter((t) => t.state === 'NORMAL').length,
 );
 const pausedTriggerCount = computed(
   () => state.triggerDetails.filter((t) => t.state === 'PAUSED').length,
