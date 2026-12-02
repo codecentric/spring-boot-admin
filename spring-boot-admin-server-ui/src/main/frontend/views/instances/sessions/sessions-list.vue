@@ -32,7 +32,10 @@
               'is-info': deletingAll === 'completed',
               'is-danger': deletingAll === 'failed',
             }"
-            :disabled="deletingAll !== null"
+            :disabled="
+              deletingAll === 'executing' ||
+              Object.values(deleting).includes('executing')
+            "
             class="button"
             @click="deleteAllSessions()"
           >
@@ -95,7 +98,11 @@
             'is-info': deleting[session.id] === 'completed',
             'is-danger': deleting[session.id] === 'failed',
           }"
-          :disabled="session.id in deleting"
+          :disabled="
+            deletingAll === 'executing' ||
+            deleting[session.id] === 'executing' ||
+            deleting[session.id] === 'completed'
+          "
           class="button"
           @click="deleteSession(session.id)"
         >
@@ -132,7 +139,6 @@ import prettyBytes from 'pretty-bytes';
 
 import { useDateTimeFormatter } from '@/composables/useDateTimeFormatter';
 import Instance from '@/services/instance';
-import { concatMap, from, listen, map, of, tap } from '@/utils/rxjs';
 
 export default {
   props: {
@@ -163,38 +169,36 @@ export default {
   }),
   methods: {
     prettyBytes,
-    deleteAllSessions() {
-      this.subscription = from(this.sessions)
-        .pipe(
-          map((session) => session.id),
-          concatMap(this._deleteSession),
-          listen((status) => (this.deletingAll = status)),
-        )
-        .subscribe({
-          complete: () => {
-            this.$emit('deleted', '*');
-          },
-        });
+    async deleteAllSessions() {
+      this.deletingAll = 'executing';
+      let failed = false;
+      for (const { id } of this.sessions) {
+        if (
+          this.deleting[id] !== 'completed' &&
+          !(await this.removeSession(id))
+        ) {
+          failed = true;
+        }
+      }
+      this.deletingAll = failed ? 'failed' : 'completed';
+      this.$emit('deleted', '*');
     },
-    deleteSession(sessionId) {
-      this._deleteSession(sessionId)
-        .pipe(listen((status) => (this.deleting[sessionId] = status)))
-        .subscribe({
-          complete: () => this.$emit('deleted', sessionId),
-        });
+    async deleteSession(sessionId) {
+      if (await this.removeSession(sessionId)) {
+        this.$emit('deleted', sessionId);
+      }
     },
-    _deleteSession(sessionId) {
-      return of(sessionId).pipe(
-        concatMap(async (sessionId) => {
-          await this.instance.deleteSession(sessionId);
-          return sessionId;
-        }),
-        tap({
-          error: (error) => {
-            console.warn(`Deleting session ${sessionId} failed:`, error);
-          },
-        }),
-      );
+    async removeSession(sessionId) {
+      this.deleting[sessionId] = 'executing';
+      try {
+        await this.instance.deleteSession(sessionId);
+        this.deleting[sessionId] = 'completed';
+        return true;
+      } catch (error) {
+        console.warn(`Deleting session ${sessionId} failed:`, error);
+        this.deleting[sessionId] = 'failed';
+        return false;
+      }
     },
   },
 };
