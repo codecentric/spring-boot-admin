@@ -42,6 +42,46 @@ describe('Dependencies', () => {
     expect(screen.queryByText('other')).not.toBeInTheDocument();
   });
 
+  it('includes components packaged inside assemblies in the searchable inventory', async () => {
+    server.use(
+      http.get('*/actuator/sbom', () =>
+        HttpResponse.json({ ids: ['application'] }),
+      ),
+      http.get('*/actuator/sbom/application', () =>
+        HttpResponse.json({
+          metadata: {
+            component: {
+              name: 'orders',
+              components: [{ name: 'bundled-driver' }],
+            },
+          },
+          components: [
+            {
+              name: 'webapp',
+              components: [
+                {
+                  name: 'plugin',
+                  components: [
+                    {
+                      name: 'embedded-parser',
+                      licenses: [{ license: { id: 'MIT' } }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    render(Dependencies, { props: { instance } });
+    expect(await screen.findByText('application (4/4)')).toBeVisible();
+    expect(screen.getByText('bundled-driver')).toBeVisible();
+    await userEvent.type(screen.getByLabelText('Filter'), 'MIT');
+    expect(await screen.findByText('application (1/4)')).toBeVisible();
+    expect(screen.getByText('embedded-parser')).toBeVisible();
+  });
+
   describe('Render correctly', () => {
     beforeEach(() => {
       render(Dependencies, {

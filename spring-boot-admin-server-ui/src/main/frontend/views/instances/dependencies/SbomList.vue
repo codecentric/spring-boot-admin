@@ -39,7 +39,10 @@
           <tbody data-testid="sbom-table-body">
             <template
               v-for="component in filteredAndSortedComponents"
-              :key="`${component.group}:${component.name}:${component.version}`"
+              :key="
+                component['bom-ref'] ??
+                `${component.group}:${component.name}:${component.version}`
+              "
             >
               <tr data-testid="sbom-table-body-row">
                 <td>{{ component.group }}</td>
@@ -81,6 +84,14 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 
 import Instance from '@/services/instance';
 import SbaInstanceSection from '@/views/instances/shell/sba-instance-section.vue';
+
+function collectComponents(components, result) {
+  for (const component of components) {
+    result.push(component);
+    if (component.components) collectComponents(component.components, result);
+  }
+  return result;
+}
 
 export default {
   name: 'SbomList',
@@ -212,7 +223,13 @@ export default {
       this.error = null;
       try {
         const res = await this.instance.fetchSbom(sbomId);
-        this.components = res.data.components;
+        this.components = collectComponents(
+          [
+            ...(res.data.components ?? []),
+            ...(res.data.metadata?.component?.components ?? []),
+          ],
+          [],
+        );
       } catch (error) {
         console.warn('Fetching sbom failed:', error);
         this.error = error;
