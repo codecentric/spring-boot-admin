@@ -15,6 +15,58 @@ vi.mock('@/sba-config', async (importOriginal) => ({
   useSbaConfig,
 }));
 
+describe('startup timeline', () => {
+  const instance = new Instance({
+    id: 'orders-1',
+    registration: {
+      name: 'orders',
+      healthUrl: 'http://localhost/health',
+      source: 'http-api',
+    },
+  });
+  it('reads a snapshot when OPTIONS does not advertise GET', async () => {
+    const drain = vi.fn(() => HttpResponse.json({ drained: true }));
+    server.use(
+      http.options(
+        '*/actuator/startup',
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+      http.get('*/actuator/startup', () =>
+        HttpResponse.json({ snapshot: true }),
+      ),
+      http.post('*/actuator/startup', drain),
+    );
+    expect((await instance.fetchStartup()).data).toEqual({ snapshot: true });
+    expect(drain).not.toHaveBeenCalled();
+  });
+  it('supports a legacy POST-only endpoint', async () => {
+    server.use(
+      http.get(
+        '*/actuator/startup',
+        () => new HttpResponse(null, { status: 405 }),
+      ),
+      http.post('*/actuator/startup', () =>
+        HttpResponse.json({ legacy: true }),
+      ),
+    );
+    expect((await instance.fetchStartup()).data).toEqual({ legacy: true });
+  });
+  it('propagates a failed snapshot without draining', async () => {
+    const drain = vi.fn(() => HttpResponse.json({}));
+    server.use(
+      http.get(
+        '*/actuator/startup',
+        () => new HttpResponse(null, { status: 503 }),
+      ),
+      http.post('*/actuator/startup', drain),
+    );
+    await expect(instance.fetchStartup()).rejects.toMatchObject({
+      response: { status: 503 },
+    });
+    expect(drain).not.toHaveBeenCalled();
+  });
+});
+
 describe('Instance', () => {
   test.each`
     hideInstanceUrl | metadataHideUrl | expectUrlToBeShownOnUI
