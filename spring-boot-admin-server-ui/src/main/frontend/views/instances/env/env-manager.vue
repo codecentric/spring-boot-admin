@@ -16,6 +16,7 @@
 
 <template>
   <sba-panel :title="$t('instances.env.manager')">
+    <sba-alert v-if="error" :error="error" />
     <div
       v-for="(prop, index) in managedProperties"
       :key="`managed-${index}`"
@@ -115,6 +116,10 @@ import Application from '@/services/application';
 import Instance from '@/services/instance';
 import { concatMap, filter, from, listen } from '@/utils/rxjs';
 
+const needsUpdate = (property) =>
+  !!property.name &&
+  (property.input !== property.value || property.status === 'failed');
+
 export default {
   props: {
     application: {
@@ -171,11 +176,7 @@ export default {
       );
     },
     hasChangedProperty() {
-      return (
-        this.managedProperties.findIndex(
-          (property) => property.input !== property.value,
-        ) >= 0
-      );
+      return this.managedProperties.some(needsUpdate);
     },
     hasErrorProperty() {
       return (
@@ -240,12 +241,10 @@ export default {
       }
     }, 250),
     updateEnvironment() {
+      this.error = null;
       from(this.managedProperties)
         .pipe(
-          filter(
-            (property) => !!property.name && property.input !== property.value,
-          ),
-          listen((status) => (this.updateStatus = status)),
+          filter(needsUpdate),
           concatMap((property) => {
             let target;
 
@@ -257,9 +256,9 @@ export default {
 
             return from(target.setEnv(property.name, property.input)).pipe(
               listen((status) => (property.status = status)),
-              listen((status) => (this.updateStatus = status)),
             );
           }),
+          listen((status) => (this.updateStatus = status)),
         )
         .subscribe({
           complete: () => {
@@ -269,10 +268,14 @@ export default {
             );
             return this.$emit('update');
           },
-          error: () => this.$emit('update'),
+          error: (error) => {
+            this.error = error;
+            this.$emit('update');
+          },
         });
     },
     resetEnvironment() {
+      this.error = null;
       let target;
 
       if (this.scope === 'instance') {
@@ -300,7 +303,10 @@ export default {
             );
             return this.$emit('refresh');
           },
-          error: () => this.$emit('refresh'),
+          error: (error) => {
+            this.error = error;
+            this.$emit('refresh');
+          },
         });
     },
     updateManagedProperties(manager) {

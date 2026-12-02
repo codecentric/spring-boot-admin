@@ -48,22 +48,23 @@ export const convertBody = (responses: any[]) =>
     return res;
   });
 
-const checkCacheEviction = (
-  response: AxiosResponse<{ instanceId: string; status: number }[]>,
-) => {
-  const failed = response.data.filter(
-    ({ status }) => status < 200 || status >= 300,
-  );
-  if (failed.length) {
-    throw new Error(
-      'Cache eviction failed on ' +
-        failed
-          .map(({ instanceId, status }) => `${instanceId} (HTTP ${status})`)
-          .join(', '),
+const checkInstanceResponses =
+  (operation: string) =>
+  (response: AxiosResponse<{ instanceId: string; status: number }[]>) => {
+    const failed = response.data.filter(
+      ({ status }) => status < 200 || status >= 300,
     );
-  }
-  return response;
-};
+    if (failed.length) {
+      throw new Error(
+        operation +
+          ' failed on ' +
+          failed
+            .map(({ instanceId, status }) => `${instanceId} (HTTP ${status})`)
+            .join(', '),
+      );
+    }
+    return response;
+  };
 
 export const getStatusInfo = (applications: Application[]) => {
   const instances = applications.flatMap(
@@ -231,17 +232,21 @@ class Application {
   }
 
   async setEnv(name: string, value: string) {
-    return this.axios.post(
-      uri`actuator/env`,
-      { name, value },
-      {
-        headers: { 'Content-Type': 'application/json' },
-      },
-    );
+    return this.axios
+      .post(
+        uri`actuator/env`,
+        { name, value },
+        {
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )
+      .then(checkInstanceResponses('Environment update'));
   }
 
   async resetEnv() {
-    return this.axios.delete(uri`actuator/env`);
+    return this.axios
+      .delete(uri`actuator/env`)
+      .then(checkInstanceResponses('Environment reset'));
   }
 
   async refreshContext() {
@@ -249,7 +254,9 @@ class Application {
   }
 
   async clearCaches() {
-    return this.axios.delete(uri`actuator/caches`).then(checkCacheEviction);
+    return this.axios
+      .delete(uri`actuator/caches`)
+      .then(checkInstanceResponses('Cache eviction'));
   }
 
   async clearCache(name: string, cacheManager?: string) {
@@ -257,7 +264,7 @@ class Application {
       .delete(uri`actuator/caches/${name}`, {
         params: { cacheManager: cacheManager },
       })
-      .then(checkCacheEviction);
+      .then(checkInstanceResponses('Cache eviction'));
   }
 
   shutdown() {
