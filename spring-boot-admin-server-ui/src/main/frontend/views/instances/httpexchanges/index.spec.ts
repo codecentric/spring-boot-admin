@@ -40,6 +40,27 @@ describe('HttpExchanges - excludeActuator', () => {
     return instance;
   };
 
+  it('excludes a custom management path while keeping similarly named business endpoints', async () => {
+    const base = 'http://service:8080';
+    const paths = ['/ops/health', '/ops', '/ops-report', '/api/actuator/items'];
+    const fetch = vi.fn().mockResolvedValue({
+      data: {
+        exchanges: paths.map((path) => ({
+          timestamp: '2026-01-01T00:00:00Z',
+          request: { uri: base + path, method: 'GET', headers: {} },
+          response: { status: 200, headers: {} },
+        })),
+      },
+    });
+    render(HttpExchanges, {
+      props: { instance: createInstance(fetch, base, base + '/ops/') },
+    });
+    expect(await screen.findByText(base + '/ops-report')).toBeVisible();
+    expect(screen.queryByText(base + '/ops/health')).not.toBeInTheDocument();
+    expect(screen.queryByText(base + '/ops')).not.toBeInTheDocument();
+    expect(screen.getByText(base + '/api/actuator/items')).toBeVisible();
+  });
+
   describe('when actuator path is present', () => {
     const exchanges = [
       createExchange('http://127.0.0.1:8080/api/users'),
