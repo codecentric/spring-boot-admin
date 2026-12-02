@@ -48,6 +48,7 @@ import { isEmpty } from 'lodash-es';
 
 import Instance from '@/services/instance';
 import { compareBy } from '@/utils/collections';
+import { filterPattern } from '@/utils/filterPattern';
 import shortenClassname from '@/utils/shortenClassname';
 import { VIEW_GROUP } from '@/views/ViewGroup';
 import BeansList from '@/views/instances/beans/beans-list';
@@ -120,7 +121,7 @@ export default {
       if (!this.filter) {
         return () => true;
       }
-      const regex = new RegExp(this.filter, 'i');
+      const regex = filterPattern(this.filter);
       return (bean) =>
         bean.name.match(regex) ||
         (bean.aliases && bean.aliases.some((alias) => alias.match(regex)));

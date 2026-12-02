@@ -72,6 +72,7 @@ import SbaStickySubnav from '@/components/sba-sticky-subnav.vue';
 
 import Instance from '@/services/instance';
 import { compareBy } from '@/utils/collections';
+import { filterPattern } from '@/utils/filterPattern';
 import { VIEW_GROUP } from '@/views/ViewGroup';
 import ConditionsList from '@/views/instances/conditions/conditions-list.vue';
 import SbaInstanceSection from '@/views/instances/shell/sba-instance-section';
@@ -187,7 +188,7 @@ export default {
       if (!this.filter) {
         return () => true;
       }
-      const regex = new RegExp(this.filter, 'i');
+      const regex = filterPattern(this.filter);
       return (conditionalBean) => conditionalBean.name.match(regex);
     },
     async fetchConditions() {
