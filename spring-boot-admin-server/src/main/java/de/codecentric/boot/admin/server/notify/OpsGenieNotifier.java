@@ -51,7 +51,7 @@ public class OpsGenieNotifier extends AbstractStatusChangeNotifier {
 
 	private static final URI DEFAULT_URI = URI.create("https://api.opsgenie.com/v2/alerts");
 
-	private static final String DEFAULT_MESSAGE = "#{instance.registration.name}/#{instance.id} is #{instance.statusInfo.status}";
+	private static final String DEFAULT_MESSAGE = "#{instance.registration.name}/#{instance.id} is #{event.statusInfo.status}";
 
 	private final SpelExpressionParser parser = new SpelExpressionParser();
 

@@ -87,13 +87,13 @@ class OpsGenieNotifierTest {
 	}
 
 	@Test
-	void test_onApplicationEvent_trigger() {
+	void shouldTriggerDownAlertWhenInstanceHasAlreadyRecovered() {
 		StepVerifier
 			.create(notifier
 				.notify(new InstanceStatusChangedEvent(INSTANCE.getId(), INSTANCE.getVersion() + 1, StatusInfo.ofUp())))
 			.verifyComplete();
 		reset(restTemplate);
-		when(repository.find(INSTANCE.getId())).thenReturn(Mono.just(INSTANCE.withStatusInfo(StatusInfo.ofDown())));
+		when(repository.find(INSTANCE.getId())).thenReturn(Mono.just(INSTANCE.withStatusInfo(StatusInfo.ofUp())));
 
 		StepVerifier
 			.create(notifier.notify(
