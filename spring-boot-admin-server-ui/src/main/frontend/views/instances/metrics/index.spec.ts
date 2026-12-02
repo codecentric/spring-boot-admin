@@ -45,3 +45,20 @@ it('keeps the tags for the selected metric when an older request finishes last',
   expect(screen.getByText('second-tag')).toBeVisible();
   expect(screen.queryByText('first-tag')).not.toBeInTheDocument();
 });
+
+it('opens a modern metric index served as application/json', async () => {
+  server.use(
+    http.get('*/actuator/metrics', () =>
+      HttpResponse.json({ names: ['orders.processed'] }),
+    ),
+    http.get('*/actuator/metrics/orders.processed', () =>
+      HttpResponse.json({ availableTags: [] }),
+    ),
+  );
+  render(Metrics, {
+    props: { instance: new Application(applications[0]).instances[0] },
+  });
+  expect(
+    await screen.findByRole('option', { name: 'orders.processed' }),
+  ).toBeInTheDocument();
+});

@@ -56,6 +56,7 @@
 import SbaPanel from '@/components/sba-panel';
 
 import Instance from '@/services/instance';
+import { isModernActuatorResponse } from '@/services/spring-mime-types';
 import { VIEW_GROUP } from '@/views/ViewGroup';
 import DispatcherMappings from '@/views/instances/mappings/DispatcherMappings';
 import ServletFilterMappings from '@/views/instances/mappings/ServletFilterMappings';
@@ -98,21 +99,16 @@ export default {
     hasServletFilters(context) {
       return context?.mappings?.servletFilters !== undefined;
     },
-    isSupportedContextType(contentType) {
-      const supportedContentTypes = [
-        'application/vnd.spring-boot.actuator.v3+json',
-        'application/vnd.spring-boot.actuator.v2+json',
-      ];
-
-      return !!supportedContentTypes.find((supportedContentType) =>
-        (contentType || '').includes(supportedContentType),
-      );
+    isSupportedContextType(contentType, data) {
+      return isModernActuatorResponse(contentType, data?.contexts != null);
     },
     async fetchMappings() {
       this.error = null;
       try {
         const res = await this.instance.fetchMappings();
-        if (this.isSupportedContextType(res.headers['content-type'])) {
+        if (
+          this.isSupportedContextType(res.headers['content-type'], res.data)
+        ) {
           this.contexts = res.data.contexts;
         } else {
           this.isOldMetrics = true;
