@@ -267,3 +267,42 @@ describe('Instance', () => {
     });
   });
 });
+
+it('keeps actuator 401s local and redirects on an Admin API 401', async () => {
+  const instance = new Instance({
+    id: 'orders-1',
+    registration: {
+      name: 'orders',
+      healthUrl: 'http://localhost/health',
+      source: 'http-api',
+    },
+  });
+  const location = Object.getOwnPropertyDescriptor(window, 'location')!;
+  const assign = vi.fn();
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { ...window.location, assign },
+  });
+  try {
+    server.use(
+      http.get(
+        '*/actuator/info',
+        () => new HttpResponse(null, { status: 401 }),
+      ),
+      http.delete(
+        '*/instances/orders-1',
+        () => new HttpResponse(null, { status: 401 }),
+      ),
+    );
+    await expect(instance.fetchInfo()).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    expect(assign).not.toHaveBeenCalled();
+    await expect(instance.unregister()).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    expect(assign).toHaveBeenCalledOnce();
+  } finally {
+    Object.defineProperty(window, 'location', location);
+  }
+});
