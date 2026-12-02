@@ -170,7 +170,9 @@ export default defineComponent({
       return false;
     },
     healthGroupsKey() {
-      return `${this.instance.id}:${JSON.stringify(this.instance.statusInfo ?? null)}:${this.instance.statusTimestamp ?? ''}`;
+      return this.hasHealthUrl
+        ? `${this.instance.id}:${JSON.stringify(this.instance.statusInfo ?? null)}:${this.instance.statusTimestamp ?? ''}`
+        : null;
     },
   },
   watch: {
@@ -187,7 +189,7 @@ export default defineComponent({
       return faChevronRight;
     },
     async onInstanceChanged() {
-      if (this.instance.id !== this.currentInstanceId) {
+      if (!this.hasHealthUrl || this.instance.id !== this.currentInstanceId) {
         this.currentInstanceId = this.instance.id;
         this.healthGroups = [];
         this.healthGroupOpenStatus = {};
@@ -228,8 +230,10 @@ export default defineComponent({
 
       this.healthGroupsError = null;
 
+      const id = this.instance.id;
       try {
         const res = await this.instance.fetchCachedHealthGroups();
+        if (!this.hasHealthUrl || this.instance.id !== id) return;
 
         if (Array.isArray(res.data)) {
           const currentNames = this.healthGroups.map((g) => g.name);
@@ -250,6 +254,7 @@ export default defineComponent({
           this.healthGroups = [];
         }
       } catch (error) {
+        if (!this.hasHealthUrl || this.instance.id !== id) return;
         console.warn('Fetching health groups failed:', error);
         this.healthGroupsError = error as Error;
       }
