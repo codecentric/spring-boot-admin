@@ -283,7 +283,7 @@ export default {
         const response = await this.instance.fetchMetric(this.metricName, tags);
         this.errors.delete(tags);
         this.measurements.set(tags, response.data.measurements);
-        if (tags === this.tagSelections[0]) {
+        if (tags === this.tagSelections[0] || this.statistics.length === 0) {
           this.description = response.data.description;
           this.baseUnit = response.data.baseUnit;
           this.statistics = response.data.measurements.map((m) => m.statistic);
