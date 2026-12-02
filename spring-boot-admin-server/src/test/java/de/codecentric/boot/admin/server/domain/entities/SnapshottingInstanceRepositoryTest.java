@@ -17,24 +17,32 @@
 package de.codecentric.boot.admin.server.domain.entities;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import reactor.test.publisher.TestPublisher;
 
+import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceRegisteredEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceStatusChangedEvent;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.domain.values.Registration;
 import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 import de.codecentric.boot.admin.server.eventstore.InMemoryEventStore;
+import de.codecentric.boot.admin.server.eventstore.InstanceEventStore;
 import de.codecentric.boot.admin.server.eventstore.OptimisticLockingException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.spy;
@@ -134,6 +142,80 @@ class SnapshottingInstanceRepositoryTest extends AbstractInstanceRepositoryTest 
 			assertThat(instance.isRegistered()).isTrue();
 			assertThat(instance.getStatusInfo().getStatus()).isEqualTo(StatusInfo.STATUS_DOWN);
 		}).verifyComplete();
+	}
+
+	@Test
+	void should_not_miss_events_published_during_initial_replay() {
+		this.repository.stop();
+		StepVerifier.create(this.eventStore.append(this.instance.getUnsavedEvents())).verifyComplete();
+		Flux<InstanceEvent> initialEvents = this.eventStore.findAll();
+		InstanceEvent statusUpdate = new InstanceStatusChangedEvent(this.instance.getId(), 1L, StatusInfo.ofUp());
+		when(this.eventStore.findAll()).thenReturn(initialEvents.collectList()
+			.flatMapMany(
+					(events) -> this.eventStore.append(List.of(statusUpdate)).thenMany(Flux.fromIterable(events))));
+
+		startWithExistingEventConsumer(statusUpdate);
+
+		StepVerifier.create(this.repository.find(this.instance.getId())).assertNext((instance) -> {
+			assertThat(instance.isRegistered()).isTrue();
+			assertThat(instance.getStatusInfo().getStatus()).isEqualTo(StatusInfo.STATUS_UP);
+		}).verifyComplete();
+	}
+
+	@Test
+	void should_capture_live_updates_before_reading_initial_history() {
+		this.repository.stop();
+		StepVerifier.create(this.eventStore.append(this.instance.getUnsavedEvents())).verifyComplete();
+		Flux<InstanceEvent> initialEvents = this.eventStore.findAll();
+		InstanceEvent statusUpdate = new InstanceStatusChangedEvent(this.instance.getId(), 1L, StatusInfo.ofUp());
+		when(this.eventStore.findAll()).thenAnswer((invocation) -> {
+			List<InstanceEvent> history = initialEvents.collectList().block();
+			this.eventStore.append(List.of(statusUpdate)).block();
+			return Flux.fromIterable(history);
+		});
+
+		startWithExistingEventConsumer(statusUpdate);
+
+		StepVerifier.create(this.repository.find(this.instance.getId())).assertNext((instance) -> {
+			assertThat(instance.isRegistered()).isTrue();
+			assertThat(instance.getStatusInfo().getStatus()).isEqualTo(StatusInfo.STATUS_UP);
+		}).verifyComplete();
+	}
+
+	private void startWithExistingEventConsumer(InstanceEvent update) {
+		List<InstanceEvent> publishedEvents = new ArrayList<>();
+		Disposable consumer = Flux.from(this.eventStore).subscribe(publishedEvents::add);
+		try {
+			this.repository.start();
+			assertThat(publishedEvents).contains(update);
+		}
+		finally {
+			consumer.dispose();
+		}
+	}
+
+	@Test
+	void should_dispose_live_subscription_when_stopped_during_initial_replay() {
+		TestPublisher<InstanceEvent> liveEvents = TestPublisher.create();
+		InstanceEventStore store = mock(InstanceEventStore.class);
+		when(store.findAll()).thenReturn(Flux.never());
+		doAnswer((invocation) -> {
+			liveEvents.subscribe(invocation.getArgument(0));
+			return null;
+		}).when(store).subscribe(any());
+		SnapshottingInstanceRepository repository = new SnapshottingInstanceRepository(store);
+
+		try {
+			repository.start();
+			liveEvents.assertSubscribers(1);
+			repository.stop();
+			liveEvents.assertNoSubscribers();
+			repository.start();
+			liveEvents.assertSubscribers(1);
+		}
+		finally {
+			repository.stop();
+		}
 	}
 
 	@Test
