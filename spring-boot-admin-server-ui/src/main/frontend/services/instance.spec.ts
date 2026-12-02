@@ -1,5 +1,5 @@
 import { AxiosError } from 'axios';
-import { http } from 'msw';
+import { HttpResponse, http } from 'msw';
 import { firstValueFrom } from 'rxjs';
 import { describe, expect, it, test, vi } from 'vitest';
 
@@ -46,6 +46,54 @@ describe('Instance', () => {
       expect(instance.showUrl()).toEqual(expectUrlToBeShownOnUI);
     },
   );
+
+  describe('metric index requests', () => {
+    const createInstance = () =>
+      new Instance({
+        id: 'metrics-test',
+        registration: { name: 'test', healthUrl: '', source: '' },
+      });
+    const indexUrl = '/instances/metrics-test/actuator/metrics';
+
+    it('loads the index once for concurrent memory readings', async () => {
+      const names = [
+        'jvm.memory.max',
+        'jvm.memory.used',
+        'jvm.memory.committed',
+      ];
+      const index = vi.fn(() => HttpResponse.json({ names }));
+      server.use(
+        http.get(indexUrl, index),
+        http.get(indexUrl + '/:name', ({ params }) =>
+          HttpResponse.json({ name: params.name }),
+        ),
+      );
+
+      const instance = createInstance();
+      const readings = await Promise.all(
+        names.map((name) => instance.fetchMetric(name, { area: 'heap' })),
+      );
+
+      expect(readings.map((reading) => reading.data.name)).toEqual(names);
+      expect(index).toHaveBeenCalledTimes(1);
+    });
+
+    it('can refresh the index after a failed request and after a successful one', async () => {
+      const instance = createInstance();
+      const index = vi
+        .fn()
+        .mockImplementationOnce(() => new HttpResponse(null, { status: 503 }))
+        .mockImplementationOnce(() => HttpResponse.json({ names: ['a'] }))
+        .mockImplementationOnce(() => HttpResponse.json({ names: ['a', 'b'] }));
+      server.use(http.get(indexUrl, index));
+
+      await expect(instance.fetchMetrics()).rejects.toThrow();
+      await instance.fetchMetrics();
+      expect(instance.availableMetrics).toEqual(['a']);
+      await instance.fetchMetrics();
+      expect(instance.availableMetrics).toEqual(['a', 'b']);
+    });
+  });
 
   describe('fetchMetric', () => {
     const instance = new Instance({
