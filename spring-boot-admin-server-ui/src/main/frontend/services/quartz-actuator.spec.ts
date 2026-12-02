@@ -737,3 +737,33 @@ describe('QuartzActuatorService', () => {
     });
   });
 });
+
+it.each(['jobs', 'triggers'] as const)(
+  'bounds concurrent %s requests and preserves their order',
+  async (kind) => {
+    const names = Array.from({ length: 40 }, (_, i) => kind + '-' + i);
+    const gate = Promise.withResolvers<void>();
+    let active = 0;
+    let peak = 0;
+    const instance = createMockInstance();
+    instance.axios.get
+      .mockResolvedValueOnce({
+        data: { groups: { billing: { [kind]: names } } },
+      })
+      .mockImplementation(async (url: string) => {
+        peak = Math.max(peak, ++active);
+        await gate.promise;
+        active--;
+        return { data: { name: url.split('/').at(-1) } };
+      });
+    const pending =
+      kind === 'jobs'
+        ? QuartzActuatorService.fetchAllJobs(instance as never)
+        : QuartzActuatorService.fetchAllTriggers(instance as never);
+    await vi.waitFor(() => expect(active).toBeGreaterThan(0));
+    gate.resolve();
+    const details = await pending;
+    expect(peak).toBe(8);
+    expect(details.map((detail) => detail.name)).toEqual(names);
+  },
+);

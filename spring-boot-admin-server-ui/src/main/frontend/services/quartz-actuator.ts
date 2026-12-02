@@ -14,14 +14,20 @@
  * limitations under the License.
  */
 import { AxiosResponse } from 'axios';
+import { chunk } from 'lodash-es';
 
 import uri from '../utils/uri';
 import Instance from './instance';
 
 async function collectDetails<T>(
-  requests: Promise<AxiosResponse<T>>[],
+  requests: Array<() => Promise<AxiosResponse<T>>>,
 ): Promise<T[]> {
-  const results = await Promise.allSettled(requests);
+  const results: PromiseSettledResult<AxiosResponse<T>>[] = [];
+  for (const batch of chunk(requests, 8)) {
+    results.push(
+      ...(await Promise.allSettled(batch.map((request) => request()))),
+    );
+  }
   const details = results.flatMap((result) =>
     result.status === 'fulfilled' ? [result.value.data] : [],
   );
@@ -87,15 +93,15 @@ export class QuartzActuatorService {
   static async fetchAllJobs(instance: Instance): Promise<JobDetail[]> {
     const response = await this.fetchJobGroups(instance);
     const jobList = response.data;
-    const promises: Promise<AxiosResponse<JobDetail>>[] = [];
+    const requests: Array<() => Promise<AxiosResponse<JobDetail>>> = [];
 
     for (const group in jobList.groups) {
       for (const jobName of jobList.groups[group].jobs) {
-        promises.push(this.fetchJobDetail(instance, group, jobName));
+        requests.push(() => this.fetchJobDetail(instance, group, jobName));
       }
     }
 
-    return collectDetails(promises);
+    return collectDetails(requests);
   }
 
   /**
@@ -144,15 +150,17 @@ export class QuartzActuatorService {
   static async fetchAllTriggers(instance: Instance): Promise<TriggerDetail[]> {
     const response = await this.fetchTriggerGroups(instance);
     const groupList = response.data;
-    const promises: Promise<AxiosResponse<TriggerDetail>>[] = [];
+    const requests: Array<() => Promise<AxiosResponse<TriggerDetail>>> = [];
 
     for (const group in groupList.groups) {
       for (const triggerName of groupList.groups[group].triggers) {
-        promises.push(this.fetchTriggerDetail(instance, group, triggerName));
+        requests.push(() =>
+          this.fetchTriggerDetail(instance, group, triggerName),
+        );
       }
     }
 
-    return collectDetails(promises);
+    return collectDetails(requests);
   }
 
   /**
