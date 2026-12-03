@@ -361,3 +361,21 @@ describe('DetailsHealth', () => {
     });
   });
 });
+
+it('loads readiness after endpoint detection without a status change', async () => {
+  const first = new Application(applications[0]).instances[0];
+  const detected = new Application(applications[0]).instances[0];
+  first.endpoints = [];
+  detected.fetchCachedHealthGroups = vi
+    .fn()
+    .mockResolvedValue({ data: ['readiness'] });
+  const { rerender } = render(DetailsHealth, { props: { instance: first } });
+  await rerender({ instance: detected });
+  expect(
+    await screen.findByRole('button', { name: /readiness/ }),
+  ).toBeVisible();
+  await rerender({ instance: first });
+  expect(
+    screen.queryByRole('button', { name: /readiness/ }),
+  ).not.toBeInTheDocument();
+});
