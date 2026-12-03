@@ -64,3 +64,26 @@ it('keeps values under the right tag when an earlier series is removed', async (
   expect(screen.getByText('84')).toBeVisible();
   expect(screen.queryByText('12')).toBeNull();
 });
+
+it('shows readings when an earlier saved tag no longer exists', async () => {
+  const instance = new Application(applications[0]).instances[0];
+  vi.spyOn(instance, 'fetchMetric')
+    .mockRejectedValueOnce(new Error('HTTP 404'))
+    .mockResolvedValue({
+      data: {
+        baseUnit: 'bytes',
+        measurements: [{ statistic: 'VALUE', value: 3200 }],
+      },
+    } as never);
+  render(Metric, {
+    props: {
+      instance,
+      metricName: 'jvm.memory.used',
+      tagSelections: [{ id: 'retired' }, { id: 'Metaspace' }],
+      statisticTypes: { VALUE: 'bytes' },
+    },
+    global: { plugins: [i18n], stubs: { FontAwesomeIcon: true } },
+  });
+  expect(await screen.findByText('3.2 kB')).toBeVisible();
+  expect(screen.getByText('id:retired')).toBeVisible();
+});
