@@ -8,7 +8,7 @@ spring:
         enabled: false
     mvc:
       pathmatch:
-        matching-strategy: ant_path_matcher
+        matching-strategy: ANT_PATH_MATCHER
 management:
   info:
     env:
