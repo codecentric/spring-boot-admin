@@ -67,7 +67,7 @@
               v-model="filter.excludeActuator"
               :label="
                 $t('instances.httpexchanges.filter.exclude_actuator', {
-                  actuator: '/actuator',
+                  actuator: managementPath,
                 })
               "
             />
@@ -157,6 +157,22 @@ export default {
     autoFollow: true,
   }),
   computed: {
+    managementPath() {
+      const { managementUrl, serviceUrl } = this.instance.registration;
+      if (!managementUrl) return '/actuator';
+
+      const managementPath = new URL(managementUrl).pathname.replace(
+        /\/+$/,
+        '',
+      );
+      const servicePath = serviceUrl
+        ? new URL(serviceUrl).pathname.replace(/\/+$/, '')
+        : '';
+      if (managementPath.startsWith(`${servicePath}/`)) {
+        return managementPath.slice(servicePath.length) || '/actuator';
+      }
+      return managementPath || '/actuator';
+    },
     filteredExchanges() {
       return this.filterExchanges(this.exchanges);
     },
@@ -244,9 +260,13 @@ export default {
           try {
             const uri = exchange.request.uri;
             const pathname = new URL(uri).pathname;
-            const regex = /\/actuator(\/|$|\?)/;
-
-            return !regex.test(pathname);
+            if (this.managementPath === '/actuator') {
+              return !/\/actuator(?:\/|$)/.test(pathname);
+            }
+            return (
+              pathname !== this.managementPath &&
+              !pathname.startsWith(this.managementPath + '/')
+            );
           } catch {
             return true;
           }
