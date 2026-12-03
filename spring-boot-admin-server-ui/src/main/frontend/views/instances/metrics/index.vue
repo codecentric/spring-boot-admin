@@ -103,21 +103,10 @@ import SbaButton from '@/components/sba-button.vue';
 import SbaPanel from '@/components/sba-panel.vue';
 
 import Instance from '@/services/instance';
+import { isModernActuatorResponse } from '@/services/spring-mime-types';
 import { VIEW_GROUP } from '@/views/ViewGroup';
 import Metric from '@/views/instances/metrics/metric';
 import SbaInstanceSection from '@/views/instances/shell/sba-instance-section';
-
-const ApiVersion = Object.freeze({
-  V2: 'application/vnd.spring-boot.actuator.v2',
-  V3: 'application/vnd.spring-boot.actuator.v3',
-});
-
-function isActuatorApiVersionSupported(headerContentType) {
-  return (
-    headerContentType.includes(ApiVersion.V2) ||
-    headerContentType.includes(ApiVersion.V3)
-  );
-}
 
 export default {
   components: { SbaButton, SbaPanel, SbaInstanceSection, Metric },
@@ -217,7 +206,12 @@ export default {
       this.error = null;
       try {
         const res = await this.instance.fetchMetrics();
-        if (isActuatorApiVersionSupported(res.headers['content-type'])) {
+        if (
+          isModernActuatorResponse(
+            res.headers['content-type'],
+            Array.isArray(res.data?.names),
+          )
+        ) {
           this.availableMetrics = res.data.names;
           this.availableMetrics.sort();
           this.selectedMetric = this.availableMetrics[0];

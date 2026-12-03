@@ -98,6 +98,7 @@ describe('Mappings', () => {
     contentType
     ${'application/vnd.spring-boot.actuator.v+json'}
     ${'application/vnd.spring-boot.actuator.v34+json'}
+    ${'application/json'}
     ${'invalid'}
     ${null}
     ${undefined}
@@ -109,6 +110,20 @@ describe('Mappings', () => {
     });
 
     expect(wrapper.vm.isSupportedContextType(contentType)).toBe(false);
+  });
+
+  it('renders modern dispatcher mappings served as plain JSON', async () => {
+    const instance = createInstanceWithMappingsData(mappings);
+    vi.spyOn(instance, 'fetchMappings').mockResolvedValue({
+      data: mappings,
+      headers: { 'content-type': 'application/json;charset=UTF-8' },
+    } as never);
+    render(Mappings, { props: { instance } });
+    expect(
+      await screen.findByRole('heading', {
+        name: 'spring-boot-admin-sample-servlet',
+      }),
+    ).toBeVisible();
   });
 
   // Helpers
