@@ -29,7 +29,7 @@ workflows:
         - 'github-community-projects/issue-metrics@v5.0.3'
     '.github/workflows/plumber.yml':
         - 'actions/checkout@v7.0.1'
-        - 'getplumber/plumber@v0.7.23'
+        - 'getplumber/plumber@v0.7.24'
     '.github/workflows/release-to-maven-central.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -81,9 +81,9 @@ dependencies:
         repo_id: 200299178
         uses:
             - 'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd'
-    'getplumber/plumber@v0.7.23':
-        ref: 'v0.7.23'
-        commit: 'sha1-ec8cb3a7edd6a324b33e85109b627b2df6023d94'
+    'getplumber/plumber@v0.7.24':
+        ref: 'v0.7.24'
+        commit: 'sha1-a8e7aed044e37c1ec5c7e30b2bcb2bf9a4746fc3'
         owner_id: 255179076
         repo_id: 1137327132
         uses:

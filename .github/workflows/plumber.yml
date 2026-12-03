@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
 
       - name: Check the workflows with Plumber
-        uses: getplumber/plumber@v0.7.23
+        uses: getplumber/plumber@v0.7.24
         with:
           # Pull requests from forks get no security-events write, so the
           # upload is skipped there. The report stays a workflow artifact.
