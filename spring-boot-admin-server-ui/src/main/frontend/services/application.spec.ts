@@ -109,3 +109,22 @@ describe('application cache eviction', () => {
     });
   });
 });
+
+it.each(['update', 'reset'] as const)(
+  'reports a rejected environment %s on a replica',
+  async (operation) => {
+    const respond = () =>
+      HttpResponse.json([
+        { instanceId: 'a', status: 200 },
+        { instanceId: 'b', status: 503 },
+      ]);
+    server.use(
+      http.post('*/actuator/env', respond),
+      http.delete('*/actuator/env', respond),
+    );
+    const app = new Application({ name: 'orders', instances: [] });
+    const request =
+      operation === 'update' ? app.setEnv('pool.size', '8') : app.resetEnv();
+    await expect(request).rejects.toThrow(/b.*503/);
+  },
+);
