@@ -61,6 +61,19 @@ describe('HttpExchanges - excludeActuator', () => {
     expect(screen.getByText(base + '/api/actuator/items')).toBeVisible();
   });
 
+  it('uses the management path relative to the service URL', async () => {
+    const base = 'http://localhost:8080';
+    const instance = createInstance(
+      vi.fn(),
+      base + '/admin',
+      base + '/admin/actuator',
+    );
+    const managementPath = (HttpExchanges as any).computed.managementPath.call({
+      instance,
+    });
+    expect(managementPath).toBe('/actuator');
+  });
+
   describe('when actuator path is present', () => {
     const exchanges = [
       createExchange('http://127.0.0.1:8080/api/users'),

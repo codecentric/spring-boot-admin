@@ -158,12 +158,20 @@ export default {
   }),
   computed: {
     managementPath() {
-      const managementUrl = this.instance.registration.managementUrl;
-      return (
-        (managementUrl &&
-          new URL(managementUrl).pathname.replace(/\/+$/, '')) ||
-        '/actuator'
+      const { managementUrl, serviceUrl } = this.instance.registration;
+      if (!managementUrl) return '/actuator';
+
+      const managementPath = new URL(managementUrl).pathname.replace(
+        /\/+$/,
+        '',
       );
+      const servicePath = serviceUrl
+        ? new URL(serviceUrl).pathname.replace(/\/+$/, '')
+        : '';
+      if (managementPath.startsWith(`${servicePath}/`)) {
+        return managementPath.slice(servicePath.length) || '/actuator';
+      }
+      return managementPath || '/actuator';
     },
     filteredExchanges() {
       return this.filterExchanges(this.exchanges);
