@@ -49,3 +49,28 @@ it('keeps jobs visible and reports a failed trigger lookup', async () => {
     screen.queryByText('instances.quartz.no_data'),
   ).not.toBeInTheDocument();
 });
+
+it('counts only triggers ready to fire as active', async () => {
+  const states = ['ERROR', 'COMPLETE', 'NONE', 'BLOCKED', 'NORMAL', 'PAUSED'];
+  server.use(
+    http.get('*/actuator/quartz/jobs', () => HttpResponse.json({ groups: {} })),
+    http.get('*/actuator/quartz/triggers', () =>
+      HttpResponse.json({ groups: { main: { triggers: states } } }),
+    ),
+    http.get('*/actuator/quartz/triggers/main/:name', ({ params }) =>
+      HttpResponse.json({
+        name: params.name,
+        group: 'main',
+        state: params.name,
+        type: 'simple',
+        priority: 5,
+      }),
+    ),
+  );
+  showQuartz();
+  const label = await screen.findByText('instances.quartz.active_triggers');
+  expect(label.nextElementSibling).toHaveTextContent(/^1$/);
+  expect(
+    screen.getByText('instances.quartz.paused_triggers').nextElementSibling,
+  ).toHaveTextContent(/^1$/);
+});
