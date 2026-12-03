@@ -74,15 +74,12 @@ export const getLogfileWindowMetadata = (response) => {
     };
   }
 
-  const totalBytes = parseInteger(
-    response.headers.get('content-length'),
-    contentLength,
-  );
-
+  // A full response contains the whole decoded file. Content-Length can
+  // describe the compressed transfer and cannot be used as a logfile offset.
   return {
     windowStart: 0,
     windowEnd: Math.max(contentLength - 1, 0),
-    totalBytes,
+    totalBytes: contentLength,
   };
 };
 
