@@ -83,6 +83,7 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 
 import Instance from '@/services/instance';
+import { filterPattern } from '@/utils/filterPattern';
 import SbaInstanceSection from '@/views/instances/shell/sba-instance-section.vue';
 
 function collectComponents(components, result) {
@@ -206,7 +207,7 @@ export default {
       if (!this.filter) {
         return () => true;
       }
-      const regex = new RegExp(this.filter, 'i');
+      const regex = filterPattern(this.filter);
       return (component) =>
         (component.name && component.name.match(regex)) ||
         (component.group && component.group.match(regex)) ||
