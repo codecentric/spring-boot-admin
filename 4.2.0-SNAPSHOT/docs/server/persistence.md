@@ -33,16 +33,6 @@ spring:
         max-log-size-per-aggregate: 100
 ```
 
-```
-@Bean
-
-public InstanceEventStore eventStore() {
-
-    return new InMemoryEventStore(100); // Max 100 events per instance
-
-}
-```
-
 The default configuration creates an `InMemoryEventStore` with a maximum of 100 events per instance aggregate. Older events are automatically removed when the limit is reached.
 
 ### HazelcastEventStore[​](#hazelcasteventstore "Direct link to HazelcastEventStore")
@@ -249,16 +239,18 @@ Flux.from(eventStore).subscribe(event -> {
 Control the maximum number of events stored per instance:
 
 ```
-@Bean
+spring:
 
-public InstanceEventStore eventStore() {
+  boot:
 
-    return new InMemoryEventStore(500); // Store up to 500 events per instance
+    admin:
 
-}
+      event-store:
+
+        max-log-size-per-aggregate: 500
 ```
 
-When the limit is reached, the oldest events are removed. This prevents unbounded memory growth while maintaining recent history.
+When the limit is reached, the oldest events are removed. This prevents unbounded memory growth while maintaining recent history. The property applies to the auto-configured in-memory and Hazelcast event stores. Declaring your own `InstanceEventStore` bean disables them, so a custom store must apply its own retention limit.
 
 ## Custom Event Store Implementation[​](#custom-event-store-implementation "Direct link to Custom Event Store Implementation")
 
