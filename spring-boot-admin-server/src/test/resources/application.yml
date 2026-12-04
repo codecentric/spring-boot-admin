@@ -6,9 +6,6 @@ spring:
         name: spring-boot-admin-server-test
     jmx:
         enabled: false
-    mvc:
-      pathmatch:
-        matching-strategy: ANT_PATH_MATCHER
 management:
   info:
     env:
