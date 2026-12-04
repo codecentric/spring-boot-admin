@@ -99,7 +99,7 @@ We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before 
 ## License
 
 Spring Boot Admin is open source software released under
-the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+the [Apache License 2.0](./LICENSE.txt).
 
 Spring, Spring Boot, and Spring Cloud are trademarks of [VMware, Inc.](https://www.vmware.com/)
 
