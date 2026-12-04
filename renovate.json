@@ -93,7 +93,8 @@
         "org.springframework.ai:**"
       ],
       "groupName": "Spring release train",
-      "groupSlug": "spring-release-train"
+      "groupSlug": "spring-release-train",
+      "separateMajorMinor": false
     },
     {
       "description": "Group all Node.js and npm version updates (pom.xml, .nvmrc, package.json engines, GitHub Actions) into one PR",
