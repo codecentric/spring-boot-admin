@@ -136,6 +136,7 @@ export default defineComponent({
     healthGroups: [] as Array<{
       name: string;
       data: Record<string, any> | null;
+      latestRequest?: symbol;
     }>,
     healthGroupsError: null as Error | null,
     healthGroupOpenStatus: {} as Record<
@@ -260,25 +261,39 @@ export default defineComponent({
       }
     },
     async fetchGroupDetails(groupName: string, silent = false) {
+      const group = this.healthGroups.find((g) => g.name === groupName);
+      if (!group) return;
+
+      const instanceId = this.instance.id;
+      const request = Symbol();
+      group.latestRequest = request;
+      const isCurrentRequest = () =>
+        this.hasHealthUrl &&
+        this.instance.id === instanceId &&
+        this.healthGroups.includes(group) &&
+        group.latestRequest === request;
+
       if (!silent) {
         this.healthGroupLoadingMap[groupName] = true;
       }
 
       try {
         const res = await this.instance.fetchHealthGroup(groupName);
-        const group = this.healthGroups.find((g) => g.name === groupName);
+        if (!isCurrentRequest()) return;
 
-        if (group) {
-          group.data = res.data;
-          this.healthGroupOpenStatus[groupName] = {
-            isOpen: silent ? this.isHealthGroupOpen(groupName) : true,
-            collapsible: res.data !== undefined,
-          };
-        }
+        group.data = res.data;
+        this.healthGroupOpenStatus[groupName] = {
+          isOpen: silent ? this.isHealthGroupOpen(groupName) : true,
+          collapsible: res.data !== undefined,
+        };
       } catch (error) {
-        console.warn(`Fetching health group '${groupName}' failed:`, error);
+        if (isCurrentRequest()) {
+          console.warn(`Fetching health group '${groupName}' failed:`, error);
+        }
       } finally {
-        this.healthGroupLoadingMap[groupName] = false;
+        if (isCurrentRequest()) {
+          this.healthGroupLoadingMap[groupName] = false;
+        }
       }
     },
   },
