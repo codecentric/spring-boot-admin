@@ -13,8 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { HttpResponse, http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 
+import { server } from '@/mocks/server';
+import Application from '@/services/application';
 import {
   ApplicationActionHandler,
   InstanceActionHandler,
@@ -224,3 +227,28 @@ describe('InstanceActionHandler', () => {
     expect(errorMessage).not.toContain('<script');
   });
 });
+
+it.each(['restart', 'shutdown'] as const)(
+  'reports the replica that rejected an application %s',
+  async (action) => {
+    server.use(
+      http.post(`*/actuator/${action}`, () =>
+        HttpResponse.json([
+          { instanceId: 'orders-1', status: 200 },
+          { instanceId: 'orders-2', status: 403 },
+        ]),
+      ),
+    );
+    const notices = createNotificationCenterStub();
+    const handler = new ApplicationActionHandler(
+      createModalStub(true),
+      t,
+      notices,
+    );
+    await handler[action](new Application({ name: 'orders', instances: [] }));
+    expect(notices.success).not.toHaveBeenCalled();
+    expect(notices.error).toHaveBeenCalledWith(
+      expect.stringContaining('orders-2 (HTTP 403)'),
+    );
+  },
+);
