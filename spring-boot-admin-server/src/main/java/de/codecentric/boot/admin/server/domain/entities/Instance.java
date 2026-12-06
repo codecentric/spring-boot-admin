@@ -215,8 +215,11 @@ public final class Instance implements Serializable {
 		}
 		else if (event instanceof InstanceRegistrationUpdatedEvent updatedEvent) {
 			Registration registration = updatedEvent.getRegistration();
+			boolean sameManagementUrl = this.registration != null
+					&& Objects.equals(this.registration.getManagementUrl(), registration.getManagementUrl());
+			Endpoints endpoints = sameManagementUrl ? this.endpoints : Endpoints.empty();
 			return new Instance(this.id, event.getVersion(), registration, this.registered, this.statusInfo,
-					this.statusTimestamp, this.info, this.endpoints,
+					this.statusTimestamp, this.info, endpoints,
 					updateBuildVersion(registration.getMetadata(), this.info.getValues()),
 					updateTags(registration.getMetadata(), this.info.getValues()), unsavedEvents);
 
