@@ -48,6 +48,8 @@ describe('DetailsMemory', () => {
     });
 
     expect(timer).toHaveBeenCalledWith(0, 1234);
+    expect(timer).toHaveBeenCalledTimes(1);
+    timer.mockRestore();
   });
 
   describe('when type is heap', async () => {
@@ -218,6 +220,7 @@ describe('DetailsMemory', () => {
 
     // Update instance: should unsubscribe old polling and subscribe again.
     await rerender({ instance: instance2, type: 'heap' });
+    expect(timerSpy).toHaveBeenCalledTimes(2);
     tick2$.next(0);
 
     // New subscription result renders.
