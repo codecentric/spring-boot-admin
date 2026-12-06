@@ -19,6 +19,7 @@ package de.codecentric.boot.admin.server.services;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -52,6 +53,8 @@ public class IntervalCheck {
 	private final String name;
 
 	private final Map<InstanceId, Instant> lastChecked = new ConcurrentHashMap<>();
+
+	private final Set<InstanceId> checksInProgress = ConcurrentHashMap.newKeySet();
 
 	private final Function<InstanceId, Mono<Void>> checkFn;
 
@@ -129,8 +132,15 @@ public class IntervalCheck {
 		return Flux.fromIterable(this.lastChecked.entrySet())
 			.filter((entry) -> entry.getValue().isBefore(expiration))
 			.map(Map.Entry::getKey)
-			.flatMap(this.checkFn)
+			.flatMap(this::checkIfIdle)
 			.then();
+	}
+
+	private Mono<Void> checkIfIdle(InstanceId id) {
+		if (!this.checksInProgress.add(id)) {
+			return Mono.empty();
+		}
+		return Mono.defer(() -> this.checkFn.apply(id)).doFinally((signal) -> this.checksInProgress.remove(id));
 	}
 
 	public void stop() {

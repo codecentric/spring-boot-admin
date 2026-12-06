@@ -30,7 +30,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.test.publisher.TestPublisher;
 
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
 
@@ -43,6 +45,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -210,7 +213,6 @@ class IntervalCheckTest {
 
 		instanceIds.forEach((InstanceId instanceId) -> slowCheck.markAsChecked(instanceId));
 
-		List<Long> checkTimes = new CopyOnWriteArrayList<>();
 		Map<String, List<Long>> checkTimesPerInstance = new ConcurrentHashMap<>();
 
 		java.util.concurrent.atomic.AtomicInteger invocationCount = new java.util.concurrent.atomic.AtomicInteger(0);
@@ -220,7 +222,6 @@ class IntervalCheckTest {
 			List<Long> checkTimesInstance = checkTimesPerInstance.computeIfAbsent(instanceId,
 					(String k) -> new CopyOnWriteArrayList<>());
 			checkTimesInstance.add(checkTime);
-			checkTimes.add(checkTime);
 			if (invocationCount.getAndIncrement() % 2 == 0) {
 				// Sometimes succeed quickly
 				return Mono.empty();
@@ -234,10 +235,11 @@ class IntervalCheckTest {
 		slowCheck.start();
 
 		try {
-			await().atMost(Duration.ofSeconds(5)).until(() -> checkTimes.size() >= 500);
-			// With onBackpressureLatest, we should process more checks without drops
-			instanceIds.forEach((InstanceId instanceId) -> assertThat(checkTimesPerInstance.get(instanceId.getValue()))
-				.hasSizeGreaterThanOrEqualTo(10));
+			// A fast instance can finish ten checks while another still has a check in
+			// flight.
+			await().atMost(Duration.ofSeconds(8))
+				.untilAsserted(() -> instanceIds.forEach(
+						(id) -> assertThat(checkTimesPerInstance.get(id.getValue())).hasSizeGreaterThanOrEqualTo(10)));
 		}
 		finally {
 			slowCheck.stop();
@@ -251,6 +253,26 @@ class IntervalCheckTest {
 
 	private static String instanceIdString(InvocationOnMock invocation) {
 		return invocation.getArguments()[0].toString();
+	}
+
+	@Test
+	void should_skip_busy_instances_without_delaying_other_checks() {
+		InstanceId other = InstanceId.of("other");
+		TestPublisher<Void> slow = TestPublisher.create();
+		when(this.checkFn.apply(INSTANCE_ID)).thenReturn(slow.mono());
+		when(this.checkFn.apply(other)).thenReturn(Mono.empty());
+		this.intervalCheck.setMinRetention(Duration.ZERO);
+		this.intervalCheck.markAsChecked(INSTANCE_ID);
+		this.intervalCheck.markAsChecked(other);
+
+		Flux.from(this.intervalCheck.checkAllInstances()).subscribe();
+		Flux.from(this.intervalCheck.checkAllInstances()).subscribe();
+		verify(this.checkFn).apply(INSTANCE_ID);
+		verify(this.checkFn, times(2)).apply(other);
+
+		slow.complete();
+		Flux.from(this.intervalCheck.checkAllInstances()).subscribe();
+		verify(this.checkFn, times(2)).apply(INSTANCE_ID);
 	}
 
 }
