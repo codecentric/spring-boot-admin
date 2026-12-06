@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "vue": "3.5.46"
+    "vue": "3.5.47"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.1.1",
