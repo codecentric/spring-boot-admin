@@ -16,13 +16,18 @@
 
 package de.codecentric.boot.admin.server.notify;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
+import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.services.AbstractEventHandler;
 
 public class NotificationTrigger extends AbstractEventHandler<InstanceEvent> {
@@ -38,11 +43,22 @@ public class NotificationTrigger extends AbstractEventHandler<InstanceEvent> {
 
 	@Override
 	protected Publisher<Void> handle(Flux<InstanceEvent> publisher) {
-		return publisher.flatMap(this::sendNotifications);
+		// Keep only the tail of each instance's queue while notifications are in flight.
+		Map<InstanceId, Sinks.Empty<Void>> pending = new ConcurrentHashMap<>();
+		return publisher.flatMap((event) -> {
+			InstanceId id = event.getInstance();
+			Sinks.Empty<Void> completion = Sinks.empty();
+			Sinks.Empty<Void> previous = pending.put(id, completion);
+			Mono<Void> ready = (previous != null) ? previous.asMono() : Mono.empty();
+			return ready.then(Mono.defer(() -> sendNotifications(event))).doFinally((signal) -> {
+				pending.remove(id, completion);
+				completion.tryEmitEmpty();
+			});
+		});
 	}
 
 	protected Mono<Void> sendNotifications(InstanceEvent event) {
-		return this.notifier.notify(event)
+		return Mono.defer(() -> this.notifier.notify(event))
 			.doOnError((e) -> log.warn("Couldn't notify for event {} ", event, e))
 			.onErrorResume((e) -> Mono.empty());
 	}
