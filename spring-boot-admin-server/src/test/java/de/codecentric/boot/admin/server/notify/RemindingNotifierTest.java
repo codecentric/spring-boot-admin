@@ -311,4 +311,50 @@ class RemindingNotifierTest {
 			.verify();
 	}
 
+	@Test
+	void should_remind_the_latest_failure_when_a_down_instance_goes_offline() {
+		TestNotifier notifier = new TestNotifier();
+		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
+		InstanceEvent down = new InstanceStatusChangedEvent(instance1.getId(), 1L, Instant.EPOCH, StatusInfo.ofDown());
+		InstanceEvent offline = new InstanceStatusChangedEvent(instance1.getId(), 2L, Instant.EPOCH.plusSeconds(30),
+				StatusInfo.ofOffline());
+
+		StepVerifier.create(reminder.notify(down)).verifyComplete();
+		StepVerifier.create(reminder.notify(offline)).verifyComplete();
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+
+		assertThat(notifier.getEvents()).containsExactly(down, offline, offline);
+	}
+
+	@Test
+	void should_ignore_a_late_completion_of_an_older_alert() {
+		Notifier notifier = mock(Notifier.class);
+		TestPublisher<Void> pending = TestPublisher.create();
+		InstanceEvent offline = new InstanceStatusChangedEvent(instance1.getId(), 1L, Instant.EPOCH,
+				StatusInfo.ofOffline());
+		when(notifier.notify(appDown)).thenReturn(pending.mono());
+		when(notifier.notify(offline)).thenReturn(Mono.empty());
+		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
+
+		reminder.notify(appDown).subscribe();
+		StepVerifier.create(reminder.notify(offline)).verifyComplete();
+		pending.complete();
+		clearInvocations(notifier);
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+		verify(notifier).notify(offline);
+	}
+
+	@Test
+	void should_stop_reminding_when_recovery_follows_delivery_immediately() {
+		TestNotifier notifier = new TestNotifier();
+		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
+		InstanceEvent down = new InstanceStatusChangedEvent(instance1.getId(), 1L, Instant.EPOCH, StatusInfo.ofDown());
+		InstanceEvent up = new InstanceStatusChangedEvent(instance1.getId(), 2L, StatusInfo.ofUp());
+
+		StepVerifier.create(reminder.notify(down).then(reminder.notify(up))).verifyComplete();
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+
+		assertThat(notifier.getEvents()).containsExactly(down, up);
+	}
+
 }

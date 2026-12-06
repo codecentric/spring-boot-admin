@@ -72,12 +72,20 @@ public class RemindingNotifier extends AbstractEventNotifier {
 
 	@Override
 	public Mono<Void> doNotify(InstanceEvent event, Instance instance) {
-		return this.delegate.notify(event).doFinally((s) -> {
+		return this.delegate.notify(event).doOnTerminate(() -> {
 			if (shouldEndReminder(event)) {
 				this.reminders.remove(event.getInstance());
 			}
 			else if (shouldStartReminder(event)) {
-				this.reminders.putIfAbsent(event.getInstance(), new Reminder(event));
+				this.reminders.compute(event.getInstance(), (id, current) -> {
+					if (current == null) {
+						return new Reminder(event);
+					}
+					if (event.getVersion() > current.event.getVersion()) {
+						current.event = event;
+					}
+					return current;
+				});
 			}
 		}).onErrorResume((e) -> Mono.empty());
 	}
@@ -168,7 +176,7 @@ public class RemindingNotifier extends AbstractEventNotifier {
 
 	protected static final class Reminder {
 
-		private final InstanceEvent event;
+		private volatile InstanceEvent event;
 
 		private volatile Instant lastNotification;
 
