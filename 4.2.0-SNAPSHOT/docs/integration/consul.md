@@ -901,7 +901,7 @@ spring:
 
 ## Complete Example[​](#complete-example "Direct link to Complete Example")
 
-See the [spring-boot-admin-sample-consul](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-consul/) project for a complete working example.
+See the [spring-boot-admin-sample-consul](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-consul/) project for a complete working example.
 
 ## See Also[​](#see-also "Direct link to See Also")
 

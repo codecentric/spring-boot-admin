@@ -23,7 +23,7 @@ Spring Boot Admin includes several sample projects demonstrating different deplo
 
 ## Repository Location[​](#repository-location "Direct link to Repository Location")
 
-The samples listed above live in the [Spring Boot Admin GitHub repository](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples):
+The samples listed above live in the [Spring Boot Admin GitHub repository](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples):
 
 ```
 spring-boot-admin-samples/

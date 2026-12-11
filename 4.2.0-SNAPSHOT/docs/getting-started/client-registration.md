@@ -314,7 +314,7 @@ Consul does not allow dots (".") in metadata keys. Use dashes instead (e.g., `us
 
 ### Zookeeper Example[​](#zookeeper-example "Direct link to Zookeeper Example")
 
-For Zookeeper integration, see the [spring-boot-admin-sample-zookeeper](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-zookeeper/) example.
+For Zookeeper integration, see the [spring-boot-admin-sample-zookeeper](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-zookeeper/) example.
 
 ## Static Configuration[​](#static-configuration "Direct link to Static Configuration")
 
@@ -440,6 +440,6 @@ INFO: Application registered itself as <instance-id>
 
 ## Example Projects[​](#example-projects "Direct link to Example Projects")
 
-* [spring-boot-admin-sample-servlet](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-servlet/) - Direct client registration with security
-* [spring-boot-admin-sample-eureka](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-eureka/) - Eureka discovery example
-* [spring-boot-admin-sample-consul](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-consul/) - Consul discovery example
+* [spring-boot-admin-sample-servlet](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-servlet/) - Direct client registration with security
+* [spring-boot-admin-sample-eureka](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-eureka/) - Eureka discovery example
+* [spring-boot-admin-sample-consul](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-consul/) - Consul discovery example
