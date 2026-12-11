@@ -17,8 +17,8 @@
 package de.codecentric.boot.admin.server.notify;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import reactor.core.publisher.Mono;
 
@@ -36,7 +36,7 @@ import de.codecentric.boot.admin.server.domain.values.InstanceId;
  */
 public abstract class AbstractStatusChangeNotifier extends AbstractEventNotifier {
 
-	private final Map<InstanceId, String> lastStatuses = new HashMap<>();
+	private final Map<InstanceId, String> lastStatuses = new ConcurrentHashMap<>();
 
 	/**
 	 * List of changes to ignore. Must be in Format OLD:NEW, for any status use * as

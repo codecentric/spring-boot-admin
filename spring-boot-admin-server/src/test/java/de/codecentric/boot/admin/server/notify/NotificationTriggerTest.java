@@ -17,6 +17,8 @@
 package de.codecentric.boot.admin.server.notify;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import reactor.core.publisher.Mono;
 import reactor.test.publisher.TestPublisher;
 
@@ -92,6 +94,34 @@ class NotificationTriggerTest {
 
 		// the notifier was after the exception
 		verify(this.notifier, times(2)).notify(event);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void should_deliver_recovery_after_the_pending_alert_for_the_same_instance(boolean fail) {
+		TestPublisher<Void> pending = TestPublisher.create();
+		InstanceEvent down = new InstanceStatusChangedEvent(this.instance.getId(), 1L, StatusInfo.ofDown());
+		InstanceEvent up = new InstanceStatusChangedEvent(this.instance.getId(), 2L, StatusInfo.ofUp());
+		InstanceEvent other = new InstanceStatusChangedEvent(InstanceId.of("id-2"), 1L, StatusInfo.ofDown());
+		when(this.notifier.notify(down)).thenReturn(pending.mono());
+
+		this.trigger.start();
+		try {
+			await().until(this.events::wasSubscribed);
+			this.events.next(down, up, other);
+			verify(this.notifier).notify(other);
+			verify(this.notifier, never()).notify(up);
+			if (fail) {
+				pending.error(new IllegalStateException("Delivery failed"));
+			}
+			else {
+				pending.complete();
+			}
+			verify(this.notifier).notify(up);
+		}
+		finally {
+			this.trigger.stop();
+		}
 	}
 
 }
