@@ -64,3 +64,8 @@ jobs:
             **/target/surefire-reports/*.err
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
