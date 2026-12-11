@@ -217,4 +217,22 @@ class InstanceTest {
 		assertThat(rebuilt).isEqualTo(instance);
 	}
 
+	@Test
+	void should_drop_discovered_endpoints_when_management_url_changes() {
+		Registration original = Registration.create("orders", "https://orders/health")
+			.managementUrl("https://orders/actuator")
+			.build();
+		Instance instance = Instance.create(InstanceId.of("orders"))
+			.register(original)
+			.withEndpoints(Endpoints.single("loggers", "https://orders/actuator/loggers"));
+
+		Instance updated = instance.register(original.toBuilder().metadata("zone", "west").build());
+		assertThat(updated.getEndpoints()).isEqualTo(instance.getEndpoints());
+
+		Instance moved = updated.register(original.toBuilder().managementUrl("https://orders/ops").build());
+		assertThat(moved.getEndpoints()).isEqualTo(Endpoints.single("health", original.getHealthUrl()));
+		assertThat(Instance.create(instance.getId()).apply(moved.getUnsavedEvents()).getEndpoints())
+			.isEqualTo(moved.getEndpoints());
+	}
+
 }
