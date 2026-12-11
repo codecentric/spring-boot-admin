@@ -117,6 +117,26 @@ spring:
         auto-registration: true  # Enable/disable auto-registration
 ```
 
+#### Status Check Interval
+
+By default the Admin Server checks the status of all instances with the global
+`spring.boot.admin.monitor.status-interval`. An instance can override this interval with the `status-interval`
+metadata key. The value may be shorter or longer than the global interval:
+
+```yaml title="application.yml"
+spring:
+  boot:
+    admin:
+      client:
+        instance:
+          metadata:
+            status-interval: 60s
+```
+
+The metadata key works for every registration method that supports instance metadata, including Spring Cloud
+Discovery and static configuration. If the value is not a valid positive duration (e.g. `30s`, `5m`, `PT1M`), the
+server logs a warning and uses the global status interval.
+
 ## Using Spring Cloud Discovery
 
 If you're using Spring Cloud Discovery (Eureka, Consul, Zookeeper), you don't need the Spring Boot Admin Client. The
