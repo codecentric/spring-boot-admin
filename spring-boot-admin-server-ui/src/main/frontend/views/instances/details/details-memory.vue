@@ -123,7 +123,7 @@ export default defineComponent({
     error: null,
     current: null,
     chartData: [],
-    currentInstanceId: '',
+    currentInstanceId: null,
     currentInstanceUpdateKey: null,
   }),
   computed: {
@@ -146,27 +146,28 @@ export default defineComponent({
   },
   methods: {
     initMetrics() {
-      const updateKey = this.instance.id;
       const firstInit = this.currentInstanceId === null;
+      const changedInstance = this.currentInstanceId !== this.instance.id;
       if (
-        this.instance.id !== this.currentInstanceId ||
-        updateKey !== this.currentInstanceUpdateKey
-      ) {
-        this.currentInstanceId = this.instance.id;
-        this.currentInstanceUpdateKey = updateKey;
+        !changedInstance &&
+        this.currentInstanceUpdateKey === this.instance.version
+      )
+        return;
+
+      this.currentInstanceId = this.instance.id;
+      this.currentInstanceUpdateKey = this.instance.version;
+      if (changedInstance) {
         this.hasLoaded = false;
         this.error = null;
         this.current = null;
         this.chartData = [];
+      }
 
-        // Restart polling immediately so SSE updates refresh the view.
-        if (!firstInit) {
-          // Stop old subscription and start fresh
-          this.unsubscribe();
-          // Recreate destroy$ so new subscription can use takeUntil properly
-          this.destroy$ = new Subject();
-          this.subscribe();
-        }
+      // The subscribing mixin starts the initial poll in its created hook.
+      if (!firstInit) {
+        this.unsubscribe();
+        this.destroy$ = new Subject();
+        this.subscribe();
       }
     },
     prettyBytes,
