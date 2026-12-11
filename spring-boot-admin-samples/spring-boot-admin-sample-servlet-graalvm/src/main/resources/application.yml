@@ -35,5 +35,5 @@ spring:
         url: http://localhost:8080
       ui:
         external-views:
-          - label: 'Is it Christmas yet?'
-            url: https://isitchristmas.com/
+          - label: "Maintainer's Website"
+            url: https://codecentric.de
