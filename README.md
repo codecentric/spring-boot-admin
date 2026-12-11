@@ -2,7 +2,6 @@
 
 [![Apache License 2](https://img.shields.io/badge/license-ASF2-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0.txt)
 ![Build Status](https://github.com/codecentric/spring-boot-admin/actions/workflows/build-main.yml/badge.svg?branch=main)
-[![codecov](https://codecov.io/gh/codecentric/spring-boot-admin/branch/main/graph/badge.svg?token=u5SWsZpj5S)](https://codecov.io/gh/codecentric/spring-boot-admin)
 ![Maven Central Version](https://img.shields.io/maven-central/v/de.codecentric/spring-boot-admin)
 
 **Admin UI for Spring Boot applications**
