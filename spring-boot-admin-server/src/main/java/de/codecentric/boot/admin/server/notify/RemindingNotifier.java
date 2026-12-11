@@ -52,6 +52,8 @@ public class RemindingNotifier extends AbstractEventNotifier {
 
 	private final ConcurrentHashMap<InstanceId, Reminder> reminders = new ConcurrentHashMap<>();
 
+	private final ConcurrentHashMap<InstanceId, Long> latestVersions = new ConcurrentHashMap<>();
+
 	private final Notifier delegate;
 
 	private Duration checkReminderInterval = Duration.ofSeconds(10);
@@ -72,11 +74,14 @@ public class RemindingNotifier extends AbstractEventNotifier {
 
 	@Override
 	public Mono<Void> doNotify(InstanceEvent event, Instance instance) {
-		return this.delegate.notify(event).doOnTerminate(() -> {
+		return Mono.defer(() -> {
+			this.latestVersions.merge(event.getInstance(), event.getVersion(), Math::max);
+			return this.delegate.notify(event);
+		}).doOnTerminate(() -> {
 			if (shouldEndReminder(event)) {
 				this.reminders.remove(event.getInstance());
 			}
-			else if (shouldStartReminder(event)) {
+			else if (shouldStartReminder(event) && !isSuperseded(event)) {
 				this.reminders.compute(event.getInstance(), (id, current) -> {
 					if (current == null) {
 						return new Reminder(event);
@@ -127,6 +132,11 @@ public class RemindingNotifier extends AbstractEventNotifier {
 					return Mono.empty();
 				});
 		})).then();
+	}
+
+	private boolean isSuperseded(InstanceEvent event) {
+		Long latest = this.latestVersions.get(event.getInstance());
+		return latest != null && latest > event.getVersion();
 	}
 
 	protected boolean shouldStartReminder(InstanceEvent event) {

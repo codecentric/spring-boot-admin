@@ -345,6 +345,25 @@ class RemindingNotifierTest {
 	}
 
 	@Test
+	void should_not_restart_reminder_when_a_late_down_delivery_completes_after_recovery() {
+		Notifier notifier = mock(Notifier.class);
+		TestPublisher<Void> pending = TestPublisher.create();
+		InstanceEvent down = new InstanceStatusChangedEvent(instance1.getId(), 1L, Instant.EPOCH, StatusInfo.ofDown());
+		InstanceEvent up = new InstanceStatusChangedEvent(instance1.getId(), 2L, StatusInfo.ofUp());
+		when(notifier.notify(down)).thenReturn(pending.mono());
+		when(notifier.notify(up)).thenReturn(Mono.empty());
+		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
+
+		reminder.notify(down).subscribe();
+		StepVerifier.create(reminder.notify(up)).verifyComplete();
+		pending.complete();
+		clearInvocations(notifier);
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+
+		verifyNoInteractions(notifier);
+	}
+
+	@Test
 	void should_stop_reminding_when_recovery_follows_delivery_immediately() {
 		TestNotifier notifier = new TestNotifier();
 		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
