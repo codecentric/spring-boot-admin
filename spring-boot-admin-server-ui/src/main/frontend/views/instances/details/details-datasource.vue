@@ -67,8 +67,15 @@
 
 <script>
 import moment from 'moment';
-import { Subject, concatMap, delay, retryWhen, takeUntil, timer } from 'rxjs';
-import { take } from 'rxjs/operators';
+import {
+  EMPTY,
+  Subject,
+  catchError,
+  exhaustMap,
+  from,
+  takeUntil,
+  timer,
+} from 'rxjs';
 
 import SbaAccordion from '@/components/sba-accordion.vue';
 
@@ -130,47 +137,37 @@ export default {
       }
     },
     async fetchMetrics() {
-      const responseActive = this.instance.fetchMetric(
-        'jdbc.connections.active',
-        { name: this.dataSource },
-      );
-      const responseMin = this.instance.fetchMetric('jdbc.connections.min', {
-        name: this.dataSource,
-      });
-      const responseMax = this.instance.fetchMetric('jdbc.connections.max', {
-        name: this.dataSource,
-      });
-
+      const tags = { name: this.dataSource };
+      const [active, min, max] = await Promise.all([
+        this.instance.fetchMetric('jdbc.connections.active', tags),
+        this.instance.fetchMetric('jdbc.connections.min', tags),
+        this.instance.fetchMetric('jdbc.connections.max', tags),
+      ]);
       return {
-        active: (await responseActive).data.measurements[0].value,
-        min: (await responseMin).data.measurements[0].value,
-        max: (await responseMax).data.measurements[0].value,
+        active: active.data.measurements[0].value,
+        min: min.data.measurements[0].value,
+        max: max.data.measurements[0].value,
       };
     },
     createSubscription() {
       return timer(0, sbaConfig.uiSettings.pollTimer.datasource)
         .pipe(
-          concatMap(this.fetchMetrics),
-          // Stop polling when destroy$ emits (on unmount or instance update)
+          exhaustMap(() =>
+            from(this.fetchMetrics()).pipe(
+              catchError((error) => {
+                this.hasLoaded = true;
+                this.error = error;
+                return EMPTY;
+              }),
+            ),
+          ),
           takeUntil(this.destroy$),
-          retryWhen((err) => {
-            return err.pipe(delay(1000), take(5));
-          }),
         )
-        .subscribe({
-          next: (data) => {
-            this.hasLoaded = true;
-            this.current = data;
-            this.chartData.push({ ...data, timestamp: moment().valueOf() });
-          },
-          error: (error) => {
-            this.hasLoaded = true;
-            console.warn(
-              `Fetching datasource ${this.dataSource} metrics failed:`,
-              error,
-            );
-            this.error = error;
-          },
+        .subscribe((data) => {
+          this.hasLoaded = true;
+          this.error = null;
+          this.current = data;
+          this.chartData.push({ ...data, timestamp: moment().valueOf() });
         });
     },
   },

@@ -8,6 +8,7 @@ import { server } from '@/mocks/server';
 import Application from '@/services/application';
 import { render } from '@/test-utils';
 import DetailsDatasource from '@/views/instances/details/details-datasource.vue';
+import DetailsDatasources from '@/views/instances/details/details-datasources.vue';
 
 vi.mock('@/sba-config', async () => {
   const sbaConfig: any = await vi.importActual('@/sba-config');
@@ -196,4 +197,64 @@ describe('DetailsDatasource', () => {
       expect(screen.queryByText(`${ACTIVE[0]}`)).not.toBeInTheDocument();
     });
   });
+});
+
+it('resumes pool readings after the database metrics endpoint recovers', async () => {
+  vi.useFakeTimers();
+  const instance = new Application(applications[0]).instances[0];
+  let available = false;
+  instance.fetchMetric = vi.fn(async (name) => {
+    if (!available && name === 'jdbc.connections.active')
+      throw new Error('Service unavailable');
+    return {
+      data: {
+        measurements: [{ value: name === 'jdbc.connections.active' ? 17 : 1 }],
+      },
+    };
+  });
+  const { unmount } = render(DetailsDatasource, {
+    props: { instance, dataSource: 'orders' },
+    global: { stubs: { DatasourceChart: true } },
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(screen.getByText('Service unavailable')).toBeInTheDocument();
+    available = true;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(screen.getByText('17')).toBeVisible();
+    expect(screen.queryByText('Service unavailable')).not.toBeInTheDocument();
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('discovers pools when the metrics endpoint becomes available again', async () => {
+  vi.useFakeTimers();
+  const instance = new Application(applications[0]).instances[0];
+  let available = false;
+  instance.fetchMetric = vi.fn(async () => {
+    if (!available) throw new Error('Service unavailable');
+    return { data: { availableTags: [{ tag: 'name', values: ['orders'] }] } };
+  });
+  const { unmount } = render(DetailsDatasources, {
+    props: { instance },
+    global: {
+      stubs: {
+        DetailsDatasource: {
+          props: ['dataSource'],
+          template: '<p>{{ dataSource }}</p>',
+        },
+      },
+    },
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(6000);
+    available = true;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(screen.getByText('orders')).toBeVisible();
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
 });
