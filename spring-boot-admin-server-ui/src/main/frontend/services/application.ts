@@ -267,11 +267,15 @@ class Application {
   }
 
   shutdown() {
-    return this.axios.post(uri`actuator/shutdown`);
+    return this.axios
+      .post(uri`actuator/shutdown`)
+      .then(checkInstanceResponses(`Shutdown of ${this.name}`));
   }
 
   restart() {
-    return this.axios.post(uri`actuator/restart`);
+    return this.axios
+      .post(uri`actuator/restart`)
+      .then(checkInstanceResponses(`Restart of ${this.name}`));
   }
 
   async writeMBeanAttribute(

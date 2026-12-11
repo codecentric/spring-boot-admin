@@ -126,10 +126,12 @@ export class ApplicationActionHandler implements ActionHandler {
     } catch (error) {
       this.notificationCenter.error(
         sanitizeHtml(
-          this.t('applications.restart_failed', {
-            name: application.name,
-            error: error.response.status,
-          }),
+          error.response
+            ? this.t('applications.restart_failed', {
+                name: application.name,
+                error: error.response.status,
+              })
+            : error.message,
         ),
       );
     }
@@ -156,10 +158,12 @@ export class ApplicationActionHandler implements ActionHandler {
     } catch (error) {
       this.notificationCenter.error(
         sanitizeHtml(
-          this.t('applications.shutdown_failed', {
-            name: application.name,
-            error: error.response.status,
-          }),
+          error.response
+            ? this.t('applications.shutdown_failed', {
+                name: application.name,
+                error: error.response.status,
+              })
+            : error.message,
         ),
       );
     }
