@@ -21,6 +21,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.event.ContextClosedEvent;
 import reactor.core.publisher.Flux;
@@ -37,9 +42,11 @@ import de.codecentric.boot.admin.server.domain.values.Info;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.domain.values.Registration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -47,6 +54,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+@ExtendWith(OutputCaptureExtension.class)
 class StatusUpdateTriggerTest {
 
 	private final Instance instance = Instance.create(InstanceId.of("id-1"))
@@ -191,6 +199,89 @@ class StatusUpdateTriggerTest {
 
 		// then should update
 		verify(this.updater, times(2)).updateStatus(this.instance.getId());
+	}
+
+	@Test
+	void should_check_instance_with_status_interval_metadata_more_often() {
+		this.events.next(new InstanceRegisteredEvent(this.instance.getId(), 0L, registration("20ms")));
+
+		await().atMost(Duration.ofSeconds(1))
+			.untilAsserted(() -> verify(this.updater, atLeast(3)).updateStatus(this.instance.getId()));
+		verify(this.updater, atLeastOnce()).timeout(Duration.ofMillis(20));
+	}
+
+	@Test
+	void should_check_instance_with_status_interval_metadata_less_often() {
+		this.trigger.stop();
+		StatusUpdateTrigger fastTrigger = new StatusUpdateTrigger(this.updater, this.events.flux(),
+				Duration.ofMillis(10), Duration.ofMillis(10), Duration.ofSeconds(1));
+		try {
+			fastTrigger.start();
+			this.events.next(new InstanceRegisteredEvent(this.instance.getId(), 0L, registration("10s")));
+
+			await().pollDelay(Duration.ofMillis(200))
+				.untilAsserted(() -> verify(this.updater, times(1)).updateStatus(this.instance.getId()));
+		}
+		finally {
+			fastTrigger.stop();
+		}
+	}
+
+	@Test
+	void should_use_global_interval_without_status_interval_metadata() {
+		this.events.next(new InstanceRegisteredEvent(this.instance.getId(), 0L, this.instance.getRegistration()));
+
+		await().pollDelay(Duration.ofMillis(200))
+			.untilAsserted(() -> verify(this.updater, times(1)).updateStatus(this.instance.getId()));
+		verify(this.updater).timeout(Duration.ofSeconds(10));
+	}
+
+	@Test
+	void should_use_global_interval_after_status_interval_metadata_is_removed() {
+		this.events.next(new InstanceRegisteredEvent(this.instance.getId(), 0L, registration("20ms")));
+		await().atMost(Duration.ofSeconds(1))
+			.untilAsserted(() -> verify(this.updater, atLeast(3)).updateStatus(this.instance.getId()));
+
+		this.events
+			.next(new InstanceRegistrationUpdatedEvent(this.instance.getId(), 1L, this.instance.getRegistration()));
+		clearInvocations(this.updater);
+		await().pollDelay(Duration.ofMillis(200))
+			.untilAsserted(() -> verify(this.updater, never()).updateStatus(this.instance.getId()));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "abc", "-5s", "0ms" })
+	void should_warn_and_use_global_interval_for_invalid_status_interval_metadata(String value, CapturedOutput output) {
+		this.events.next(new InstanceRegisteredEvent(this.instance.getId(), 0L, registration(value)));
+
+		await().pollDelay(Duration.ofMillis(200))
+			.untilAsserted(() -> verify(this.updater, times(1)).updateStatus(this.instance.getId()));
+		verify(this.updater).timeout(Duration.ofSeconds(10));
+		assertThat(output).contains("Invalid status-interval '" + value + "' for instance id-1");
+	}
+
+	@Test
+	void should_apply_status_interval_metadata_of_existing_instances_on_start() {
+		this.trigger.stop();
+		clearInvocations(this.updater);
+		Instance existing = Instance.create(this.instance.getId()).register(registration("20ms"));
+
+		StatusUpdateTrigger trigger = new StatusUpdateTrigger(this.updater, Flux.empty(), Flux.just(existing),
+				Duration.ofDays(1), Duration.ofDays(1), Duration.ofDays(1));
+		try {
+			trigger.start();
+			await().atMost(Duration.ofSeconds(1))
+				.untilAsserted(() -> verify(this.updater, atLeast(3)).updateStatus(this.instance.getId()));
+		}
+		finally {
+			trigger.stop();
+		}
+	}
+
+	private static Registration registration(String statusInterval) {
+		return Registration.create("foo", "http://health-1")
+			.metadata(StatusUpdateTrigger.STATUS_INTERVAL_METADATA_KEY, statusInterval)
+			.build();
 	}
 
 	@Test

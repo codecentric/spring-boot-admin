@@ -246,6 +246,74 @@ class IntervalCheckTest {
 		}
 	}
 
+	@Test
+	void should_check_instance_more_often_than_global_interval() {
+		this.intervalCheck.setInterval(Duration.ofSeconds(10));
+		this.intervalCheck.setMinRetention(Duration.ofSeconds(10));
+		this.intervalCheck.setInstanceInterval(INSTANCE_ID, Duration.ofMillis(20));
+		this.intervalCheck.markAsChecked(INSTANCE_ID);
+
+		this.intervalCheck.start();
+		await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> verify(this.checkFn, atLeast(3)).apply(INSTANCE_ID));
+	}
+
+	@Test
+	void should_check_instance_less_often_than_global_interval() {
+		InstanceId other = InstanceId.of("Other");
+		this.intervalCheck.setInstanceInterval(INSTANCE_ID, Duration.ofSeconds(10));
+		this.intervalCheck.markAsChecked(INSTANCE_ID);
+		this.intervalCheck.markAsChecked(other);
+
+		this.intervalCheck.start();
+		await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> verify(this.checkFn, atLeast(3)).apply(other));
+		verify(this.checkFn, never()).apply(INSTANCE_ID);
+	}
+
+	@Test
+	void should_schedule_instance_interval_set_after_start() {
+		this.intervalCheck.setInterval(Duration.ofSeconds(10));
+		this.intervalCheck.start();
+
+		this.intervalCheck.setInstanceInterval(INSTANCE_ID, Duration.ofMillis(20));
+		await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> verify(this.checkFn, atLeast(3)).apply(INSTANCE_ID));
+	}
+
+	@Test
+	void should_use_global_interval_after_instance_interval_is_removed() {
+		this.intervalCheck.setInstanceInterval(INSTANCE_ID, Duration.ofSeconds(10));
+		this.intervalCheck.markAsChecked(INSTANCE_ID);
+		this.intervalCheck.start();
+
+		this.intervalCheck.setInstanceInterval(INSTANCE_ID, null);
+		assertThat(this.intervalCheck.getInterval(INSTANCE_ID)).isEqualTo(Duration.ofMillis(10));
+		await().atMost(Duration.ofSeconds(1)).untilAsserted(() -> verify(this.checkFn, atLeast(2)).apply(INSTANCE_ID));
+	}
+
+	@Test
+	void should_stop_instance_interval_check_when_instance_is_removed() {
+		this.intervalCheck.setInstanceInterval(INSTANCE_ID, Duration.ofMillis(20));
+		this.intervalCheck.start();
+		await().atMost(Duration.ofSeconds(1))
+			.untilAsserted(() -> verify(this.checkFn, atLeastOnce()).apply(INSTANCE_ID));
+
+		this.intervalCheck.stopChecking(INSTANCE_ID);
+		reset(this.checkFn);
+		await().pollDelay(Duration.ofMillis(100)).untilAsserted(() -> verify(this.checkFn, never()).apply(any()));
+		assertThat(this.intervalCheck.getInterval(INSTANCE_ID)).isEqualTo(Duration.ofMillis(10));
+	}
+
+	@Test
+	void should_not_run_instance_interval_check_when_stopped() {
+		this.intervalCheck.setInstanceInterval(INSTANCE_ID, Duration.ofMillis(20));
+		this.intervalCheck.start();
+		await().atMost(Duration.ofSeconds(1))
+			.untilAsserted(() -> verify(this.checkFn, atLeastOnce()).apply(INSTANCE_ID));
+
+		this.intervalCheck.stop();
+		reset(this.checkFn);
+		await().pollDelay(Duration.ofMillis(100)).untilAsserted(() -> verify(this.checkFn, never()).apply(any()));
+	}
+
 	@AfterEach
 	void tearDown() {
 		this.intervalCheck.stop();

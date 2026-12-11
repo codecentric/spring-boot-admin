@@ -178,8 +178,8 @@ public class AdminServerAutoConfiguration {
 					defaultTimeout, statusInterval);
 		}
 
-		return new StatusUpdateTrigger(statusUpdater, events, statusInterval, monitorProperties.getStatusLifetime(),
-				monitorProperties.getStatusMaxBackoff(), getExistingInstanceIds(instanceRegistry));
+		return new StatusUpdateTrigger(statusUpdater, events, getExistingInstances(instanceRegistry), statusInterval,
+				monitorProperties.getStatusLifetime(), monitorProperties.getStatusMaxBackoff());
 	}
 
 	@Bean
@@ -257,8 +257,16 @@ public class AdminServerAutoConfiguration {
 	 * @return a Flux of existing registered instance IDs
 	 */
 	private static Flux<InstanceId> getExistingInstanceIds(InstanceRegistry instanceRegistry) {
-		return Flux.defer(
-				() -> instanceRegistry.getInstances().filter(Instance::isRegistered).map(Instance::getId).distinct());
+		return getExistingInstances(instanceRegistry).map(Instance::getId);
+	}
+
+	/*
+	 * Same as getExistingInstanceIds, but keeps the registrations so the
+	 * StatusUpdateTrigger can read per-instance settings from the metadata.
+	 */
+	private static Flux<Instance> getExistingInstances(InstanceRegistry instanceRegistry) {
+		return Flux
+			.defer(() -> instanceRegistry.getInstances().filter(Instance::isRegistered).distinct(Instance::getId));
 	}
 
 }
