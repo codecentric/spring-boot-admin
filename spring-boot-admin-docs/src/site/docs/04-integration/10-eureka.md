@@ -570,7 +570,7 @@ eureka:
 ## Complete Example
 
 See
-the [spring-boot-admin-sample-eureka](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-eureka/)
+the [spring-boot-admin-sample-eureka](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-eureka/)
 project for a complete working example.
 
 ## See Also

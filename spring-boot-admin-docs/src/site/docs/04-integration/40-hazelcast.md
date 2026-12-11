@@ -552,7 +552,7 @@ mapConfig.setMergePolicyConfig(new MergePolicyConfig(
 ## Complete Example
 
 See
-the [spring-boot-admin-sample-hazelcast](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-hazelcast/)
+the [spring-boot-admin-sample-hazelcast](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-hazelcast/)
 project for a complete working example.
 
 ## See Also

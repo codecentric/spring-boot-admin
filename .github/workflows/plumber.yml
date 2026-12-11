@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - master
+      - main
 
 concurrency:
   group: plumber-${{ github.event.pull_request.head.ref || github.ref_name }}
