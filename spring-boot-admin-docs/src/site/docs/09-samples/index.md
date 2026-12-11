@@ -32,7 +32,7 @@ patterns. These samples provide working examples you can use as starting points 
 ## Repository Location
 
 The samples listed above live in
-the [Spring Boot Admin GitHub repository](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples):
+the [Spring Boot Admin GitHub repository](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples):
 
 ```
 spring-boot-admin-samples/

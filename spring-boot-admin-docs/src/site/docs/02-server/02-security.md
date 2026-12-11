@@ -175,7 +175,7 @@ spring.boot.admin.client:
 ```
 
 For a complete sample look
-at [spring-boot-admin-sample-servlet](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-servlet/).
+at [spring-boot-admin-sample-servlet](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-servlet/).
 
 :::note
 If you protect the /instances endpoint don't forget to configure the username and password on your SBA-Client using

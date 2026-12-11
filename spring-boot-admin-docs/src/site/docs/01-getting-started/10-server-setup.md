@@ -159,7 +159,7 @@ java -jar target/spring-boot-admin-server.jar
 ### WAR Deployment
 
 For deployment to an external servlet container, see
-the [spring-boot-admin-sample-war](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-war/)
+the [spring-boot-admin-sample-war](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-war/)
 example.
 
 ### Docker
@@ -190,7 +190,7 @@ Now that your server is running, you need to register your applications:
 
 ## Example Projects
 
-- [spring-boot-admin-sample-servlet](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-servlet/) -
+- [spring-boot-admin-sample-servlet](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-servlet/) -
   Complete servlet-based example with security
-- [spring-boot-admin-sample-reactive](https://github.com/codecentric/spring-boot-admin/tree/master/spring-boot-admin-samples/spring-boot-admin-sample-reactive/) -
+- [spring-boot-admin-sample-reactive](https://github.com/codecentric/spring-boot-admin/tree/main/spring-boot-admin-samples/spring-boot-admin-sample-reactive/) -
   Reactive (WebFlux) example
