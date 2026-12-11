@@ -55,9 +55,9 @@ test.describe('UI extensions', () => {
 
   test('external iframe view is embedded', async ({ adminPage: page }) => {
     await page.goto('applications');
-    await page.getByRole('navigation').getByRole('link', { name: '🎅 Is it christmas' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: "Maintainer's Website" }).click();
 
-    const iframe = page.getByTitle('🎅 Is it christmas');
+    const iframe = page.getByTitle("Maintainer's Website");
     await expect(iframe).toBeVisible();
     await expect(iframe.contentFrame().getByText(EXTERNAL_STUB_TEXT)).toBeVisible();
   });
