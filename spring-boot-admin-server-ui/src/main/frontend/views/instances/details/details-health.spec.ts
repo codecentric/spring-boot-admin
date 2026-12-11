@@ -1,5 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import { screen, waitFor } from '@testing-library/vue';
+import { flushPromises } from '@vue/test-utils';
 import { AxiosResponse } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -105,6 +106,62 @@ describe('DetailsHealth', () => {
   });
 
   describe('SSE reactive updates', () => {
+    it('keeps the newest health group details when refreshes overlap', async () => {
+      const app = applications[0];
+      const createInstance = (status: 'UP' | 'DOWN') => {
+        const instance = new Application({
+          ...app,
+          instances: [
+            { ...app.instances[0], statusInfo: { status, details: {} } },
+          ],
+        }).instances[0];
+        vi.spyOn(instance, 'fetchCachedHealthGroups').mockResolvedValue({
+          data: ['readiness'],
+        } as AxiosResponse);
+        return instance;
+      };
+      const groupResponse = (name: string, status: 'UP' | 'DOWN') =>
+        ({
+          data: { status, details: { [name]: { status } } },
+        }) as AxiosResponse;
+
+      const initial = createInstance('UP');
+      vi.spyOn(initial, 'fetchHealthGroup').mockResolvedValue(
+        groupResponse('initial-check', 'UP'),
+      );
+      const { rerender } = render(DetailsHealth, {
+        props: { instance: initial },
+      });
+      await userEvent.click(
+        await screen.findByRole('button', { name: /readiness/ }),
+      );
+      expect(
+        await screen.findByRole('group', { name: 'initial-check' }),
+      ).toBeInTheDocument();
+
+      const slow = Promise.withResolvers<AxiosResponse>();
+      const older = createInstance('DOWN');
+      const olderFetch = vi
+        .spyOn(older, 'fetchHealthGroup')
+        .mockReturnValue(slow.promise);
+      await rerender({ instance: older });
+      await waitFor(() => expect(olderFetch).toHaveBeenCalledWith('readiness'));
+
+      const newest = createInstance('UP');
+      vi.spyOn(newest, 'fetchHealthGroup').mockResolvedValue(
+        groupResponse('newest-check', 'UP'),
+      );
+      await rerender({ instance: newest });
+      expect(
+        await screen.findByRole('group', { name: 'newest-check' }),
+      ).toBeInTheDocument();
+
+      slow.resolve(groupResponse('older-check', 'DOWN'));
+      await flushPromises();
+      expect(screen.getByRole('group', { name: 'newest-check' })).toBeVisible();
+      expect(screen.queryByRole('group', { name: 'older-check' })).toBeNull();
+    });
+
     it('should re-fetch cached health groups on SSE version changes', async () => {
       const baseApp = applications[0];
       const instance1 = new Application(baseApp).instances[0];
