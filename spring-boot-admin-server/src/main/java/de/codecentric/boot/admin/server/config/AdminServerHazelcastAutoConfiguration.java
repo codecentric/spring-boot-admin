@@ -19,7 +19,10 @@ package de.codecentric.boot.admin.server.config;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Predicate;
 
+import com.hazelcast.cluster.Endpoint;
+import com.hazelcast.cluster.Member;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
 import org.jspecify.annotations.Nullable;
@@ -60,6 +63,8 @@ public class AdminServerHazelcastAutoConfiguration {
 	public static final String SENT_NOTIFICATIONS_BEAN_NAME = "sentNotificationsMap";
 
 	public static final String NOTIFICATION_FILTERS_BEAN_NAME = "notificationFiltersMap";
+
+	public static final String NOTIFICATION_OWNERSHIP_BEAN_NAME = "notificationOwnershipPredicate";
 
 	@Bean
 	@ConditionalOnMissingBean(InstanceEventStore.class)
@@ -132,6 +137,31 @@ public class AdminServerHazelcastAutoConfiguration {
 			return new ConcurrentHashMap<>();
 		}
 		return hazelcastInstance.getMap(nameNotificationFiltersMap);
+	}
+
+	/**
+	 * Decides whether this cluster member sends notifications for an instance: only the
+	 * member owning the Hazelcast partition of the instance id does. Stateful notifiers
+	 * then see all events of an instance. Override by defining a bean with this name.
+	 * @param hazelcastInstance the Hazelcast instance
+	 * @return the ownership predicate
+	 */
+	@Bean(name = NOTIFICATION_OWNERSHIP_BEAN_NAME)
+	@Lazy
+	@ConditionalOnMissingBean(name = NOTIFICATION_OWNERSHIP_BEAN_NAME)
+	public Predicate<InstanceId> notificationOwnershipPredicate(HazelcastInstance hazelcastInstance) {
+		Endpoint local = hazelcastInstance.getLocalEndpoint();
+		// Clients and lite members own no partitions, so the check would silence every
+		// node.
+		if (!(local instanceof Member member) || member.isLiteMember()) {
+			return (id) -> true;
+		}
+		return (id) -> {
+			Member owner = hazelcastInstance.getPartitionService().getPartition(id).getOwner();
+			// owner is null during partition migration; the sent-notifications map still
+			// prevents duplicates
+			return owner == null || owner.localMember();
+		};
 	}
 
 	/**

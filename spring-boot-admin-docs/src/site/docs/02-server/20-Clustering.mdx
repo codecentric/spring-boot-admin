@@ -103,6 +103,16 @@ public Config hazelcastConfig() {
 }
 ```
 
+### Notifications in a cluster
+
+Notifications for an application instance are only sent by the cluster member that owns the Hazelcast partition of that instance id. This keeps stateful notifiers (the status change "from" status, `RemindingNotifier`, custom delaying notifiers) consistent, as they see all events of an instance. Ownership is determined from the `InstanceId` using Hazelcast's default partitioning strategy. Caveats:
+
+- **Join, leave, failover:** while partitions migrate or a member fails over, a notification can be **lost**, because the old and the new owner can both consider the other responsible. Instances that move start with empty notifier state, so the next notification may show a wrong previous status.
+- **Lite members and clients:** they own no partitions, so they notify for all instances and only deduplicate via the sent-notifications map. If they run SBA next to data members that also run SBA, stateful notifiers can still diverge. Run all SBA nodes as data members for consistent behavior.
+- **`spring.boot.admin.hazelcast.sent-notifications-enabled=false`:** disables both deduplication and ownership. Every node then sends its own notifications.
+
+You can replace the ownership check by defining your own bean named `notificationOwnershipPredicate` of type `Predicate<InstanceId>`.
+
 ### Sharing notification filters
 
 The Hazelcast map `spring-boot-admin-notification-filters` (configurable via `spring.boot.admin.hazelcast.notification-filters`) is available as a bean named `notificationFiltersMap`. To share filters across the cluster, you pass it to the constructor of your own `FilteringNotifier`. This allows filter definitions to be replicated and kept in sync across all cluster nodes.

@@ -28,6 +28,7 @@ import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.domain.values.Registration;
 import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -76,6 +77,37 @@ class HazelcastNotificationTriggerTest {
 		// when registered event is emitted
 		this.events.next(event);
 		// then should not notify
+		verify(this.notifier, never()).notify(event);
+	}
+
+	@Test
+	void should_not_trigger_notifications_when_not_responsible() {
+		HazelcastNotificationTrigger notResponsibleTrigger = new HazelcastNotificationTrigger(this.notifier,
+				this.events, this.sentNotifications, (id) -> false);
+		this.sentNotifications.clear();
+		notResponsibleTrigger.start();
+		await().until(this.events::wasSubscribed);
+
+		InstanceStatusChangedEvent event = new InstanceStatusChangedEvent(this.instance.getId(),
+				this.instance.getVersion(), StatusInfo.ofDown());
+		this.events.next(event);
+
+		verify(this.notifier, never()).notify(event);
+		assertThat(this.sentNotifications).isEmpty();
+	}
+
+	@Test
+	void should_not_trigger_notifications_when_already_sent_even_if_responsible() {
+		InstanceStatusChangedEvent event = new InstanceStatusChangedEvent(this.instance.getId(),
+				this.instance.getVersion(), StatusInfo.ofDown());
+		this.sentNotifications.put(event.getInstance(), event.getVersion());
+		HazelcastNotificationTrigger responsibleTrigger = new HazelcastNotificationTrigger(this.notifier, this.events,
+				this.sentNotifications, (id) -> true);
+		responsibleTrigger.start();
+		await().until(this.events::wasSubscribed);
+
+		this.events.next(event);
+
 		verify(this.notifier, never()).notify(event);
 	}
 
