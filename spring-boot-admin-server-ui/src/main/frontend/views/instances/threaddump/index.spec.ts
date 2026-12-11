@@ -141,3 +141,31 @@ describe('ThreadDump', () => {
     );
   });
 });
+
+it('waits for a fresh polling tick after a slow dump completes', async () => {
+  vi.useFakeTimers();
+  try {
+    const instance = new Application(applications[0]).instances[0];
+    const pending =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof instance.fetchThreaddump>>
+      >();
+    const fetch = vi
+      .spyOn(instance, 'fetchThreaddump')
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ data: { threads: [] } } as never);
+    const { unmount } = render(ThreadDump, { props: { instance } });
+    await vi.advanceTimersByTimeAsync(225);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    pending.resolve({ data: { threads: [] } } as Awaited<
+      ReturnType<typeof instance.fetchThreaddump>
+    >);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(25);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
