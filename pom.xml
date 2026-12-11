@@ -34,7 +34,7 @@
 
         <java.version>17</java.version>
         <npm.version>12.2.3</npm.version>
-        <node.version>v26.14.0</node.version>
+        <node.version>v26.15.0</node.version>
 
         <require.maven.version>3.9</require.maven.version>
 
