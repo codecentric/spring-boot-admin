@@ -23,7 +23,7 @@ import axios, {
 } from '../utils/axios';
 import loadEventSource from '../utils/eventsource';
 import uri from '../utils/uri';
-import Instance, { DOWN_STATES, UNKNOWN_STATES, UP_STATES } from './instance';
+import Instance, { DOWN_STATES, UP_STATES } from './instance';
 
 import { actuatorMimeTypes } from '@/services/spring-mime-types';
 
@@ -79,9 +79,8 @@ export const getStatusInfo = (applications: Application[]) => {
     DOWN_STATES.includes(instance.statusInfo.status),
   ).length;
 
-  const unknownCount = instances.filter((instance) =>
-    UNKNOWN_STATES.includes(instance.statusInfo.status),
-  ).length;
+  // Custom health statuses have no known severity in the overview.
+  const unknownCount = instances.length - upCount - downCount;
 
   return {
     upCount,

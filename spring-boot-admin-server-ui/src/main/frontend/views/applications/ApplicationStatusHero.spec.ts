@@ -33,6 +33,8 @@ describe('ApplicationStatusHero', () => {
     ${'OFFLINE'}    | ${'OFFLINE'}    | ${'all down'}                            | ${'minus-circle'}
     ${'UNKNOWN'}    | ${'UNKNOWN'}    | ${'all in unknown state'}                | ${'question-circle'}
     ${'UP'}         | ${'UNKNOWN'}    | ${'some instances are in unknown state'} | ${'question-circle'}
+    ${'UP'}         | ${'DEGRADED'}   | ${'some instances are in unknown state'} | ${'question-circle'}
+    ${'DEGRADED'}   | ${'DEGRADED'}   | ${'all in unknown state'}                | ${'question-circle'}
     ${'UP'}         | ${'DOWN'}       | ${'some instances are down'}             | ${'minus-circle'}
     ${'UP'}         | ${'OFFLINE'}    | ${'some instances are down'}             | ${'minus-circle'}
     ${'DOWN'}       | ${'UNKNOWN'}    | ${'some instances are down'}             | ${'minus-circle'}
