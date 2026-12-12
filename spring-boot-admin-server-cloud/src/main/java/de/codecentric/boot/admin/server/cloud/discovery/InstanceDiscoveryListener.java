@@ -36,6 +36,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.util.PatternMatchUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.concurrent.Queues;
 
 import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
@@ -131,13 +132,15 @@ public class InstanceDiscoveryListener {
 		log.debug("Discovering new instances from DiscoveryClient");
 		Flux.defer(() -> Flux.fromIterable(discoveryClient.getServices()))
 			.filter(this::shouldRegisterService)
-			.flatMapIterable(discoveryClient::getInstances)
+			// Continue discovery, but never prune from an incomplete result.
+			.concatMapDelayError(
+					(service) -> Flux.defer(() -> Flux.fromIterable(discoveryClient.getInstances(service))))
 			.filter(this::shouldRegisterInstanceBasedOnMetadata)
-			.flatMap(this::registerInstance)
+			.flatMapDelayError(this::registerInstance, Queues.SMALL_BUFFER_SIZE, 1)
 			.collect(Collectors.toSet())
 			.flatMap(this::removeStaleInstances)
 			.subscribe((v) -> {
-			}, (ex) -> log.error("Unexpected error.", ex));
+			}, (ex) -> log.error("Failed to refresh discovered instances", ex));
 	}
 
 	protected Mono<Void> removeStaleInstances(Set<InstanceId> registeredInstanceIds) {
@@ -181,8 +184,8 @@ public class InstanceDiscoveryListener {
 			return registry.register(registration);
 		}
 		catch (Exception ex) {
-			log.error("Couldn't register instance for discovered instance ({})", toString(instance), ex);
-			return Mono.empty();
+			return Mono
+				.error(new IllegalStateException("Couldn't register discovered instance " + toString(instance), ex));
 		}
 	}
 

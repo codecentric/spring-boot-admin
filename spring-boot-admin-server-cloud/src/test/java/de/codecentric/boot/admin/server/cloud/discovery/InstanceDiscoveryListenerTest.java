@@ -82,6 +82,42 @@ class InstanceDiscoveryListenerTest {
 	}
 
 	@Test
+	void should_refresh_other_services_without_removing_instances_after_a_lookup_error() {
+		when(this.discovery.getServices()).thenReturn(List.of("orders", "billing"));
+		when(this.discovery.getInstances("orders"))
+			.thenReturn(List.of(new DefaultServiceInstance("one", "orders", "localhost", 8080, false)))
+			.thenThrow(new IllegalStateException("Registry unavailable"))
+			.thenReturn(List.of());
+		when(this.discovery.getInstances("billing")).thenReturn(List.of())
+			.thenReturn(List.of(new DefaultServiceInstance("two", "billing", "localhost", 8081, false)));
+
+		this.listener.discover();
+		this.listener.discover();
+
+		StepVerifier.create(this.registry.getInstances("orders")).expectNextCount(1).verifyComplete();
+		StepVerifier.create(this.registry.getInstances("billing")).expectNextCount(1).verifyComplete();
+
+		this.listener.discover();
+		StepVerifier.create(this.registry.getInstances("orders")).verifyComplete();
+		StepVerifier.create(this.registry.getInstances("billing")).expectNextCount(1).verifyComplete();
+	}
+
+	@Test
+	void should_keep_a_registered_instance_when_its_metadata_cannot_be_converted() {
+		when(this.discovery.getServices()).thenReturn(List.of("orders"));
+		when(this.discovery.getInstances("orders"))
+			.thenReturn(List.of(new DefaultServiceInstance("one", "orders", "localhost", 8080, false)));
+		this.listener.discover();
+		this.listener.setConverter((instance) -> {
+			throw new IllegalStateException("Invalid metadata");
+		});
+
+		this.listener.discover();
+
+		StepVerifier.create(this.registry.getInstances("orders")).expectNextCount(1).verifyComplete();
+	}
+
+	@Test
 	void should_discover_instances_when_application_is_ready() {
 		when(this.discovery.getServices()).thenReturn(Collections.singletonList("service"));
 		when(this.discovery.getInstances("service")).thenReturn(
