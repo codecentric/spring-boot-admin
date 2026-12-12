@@ -33,8 +33,10 @@ import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import de.codecentric.boot.admin.server.domain.events.InstanceDeregisteredEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceInfoChangedEvent;
+import de.codecentric.boot.admin.server.domain.events.InstanceRegisteredEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceStatusChangedEvent;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
 
@@ -152,7 +154,28 @@ public abstract class ConcurrentMapEventStore extends InstanceEventPublisher imp
 		BinaryOperator<InstanceEvent> latestEvent = (e1, e2) -> (e1.getVersion() > e2.getVersion()) ? e1 : e2;
 		Map<DistinctEventType, Optional<InstanceEvent>> latestPerType = events.stream()
 			.collect(groupingBy(ConcurrentMapEventStore::getDistinctEventTypeFor, reducing(latestEvent)));
-		events.removeIf((e) -> !Objects.equals(e, latestPerType.get(getDistinctEventTypeFor(e)).orElse(null)));
+		InstanceStatusChangedEvent statusStart = findStatusStart(events);
+		events.removeIf((e) -> e != statusStart
+				&& !Objects.equals(e, latestPerType.get(getDistinctEventTypeFor(e)).orElse(null)));
+	}
+
+	// Detail-only updates carry the latest health data, but replay also needs the
+	// transition that established the current status timestamp.
+	@Nullable private static InstanceStatusChangedEvent findStatusStart(List<InstanceEvent> events) {
+		InstanceStatusChangedEvent start = null;
+		for (int i = events.size() - 1; i >= 0; i--) {
+			InstanceEvent event = events.get(i);
+			if (event instanceof InstanceRegisteredEvent || event instanceof InstanceDeregisteredEvent) {
+				break;
+			}
+			if (event instanceof InstanceStatusChangedEvent status) {
+				if (start != null && !start.getStatusInfo().getStatus().equals(status.getStatusInfo().getStatus())) {
+					break;
+				}
+				start = status;
+			}
+		}
+		return start;
 	}
 
 	private OptimisticLockingException createOptimisticLockException(InstanceEvent event, long lastVersion) {

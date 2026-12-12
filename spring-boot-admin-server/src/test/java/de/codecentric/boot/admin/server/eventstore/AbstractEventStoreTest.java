@@ -19,6 +19,7 @@ package de.codecentric.boot.admin.server.eventstore;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.LongStream;
 
@@ -34,6 +35,7 @@ import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 import reactor.test.StepVerifier.Step;
 
+import de.codecentric.boot.admin.server.domain.entities.EventsourcingInstanceRepository;
 import de.codecentric.boot.admin.server.domain.events.InstanceDeregisteredEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceInfoChangedEvent;
@@ -114,6 +116,53 @@ public abstract class AbstractEventStoreTest {
 		StepVerifier.create(store.append(asList(event1, event2, event3, event4, event5, event6))).verifyComplete();
 
 		StepVerifier.create(store.findAll()).expectNext(event1, event4, event5, event6).verifyComplete();
+	}
+
+	@Test
+	void should_preserve_the_start_of_the_current_status_across_compactions() {
+		InstanceEventStore store = createStore(4);
+		Instant start = Instant.parse("2025-01-01T00:00:00Z");
+		StepVerifier
+			.create(store.append(List.of(new InstanceRegisteredEvent(id, 0L, start.minusSeconds(30), registration),
+					new InstanceStatusChangedEvent(id, 1L, start.minusSeconds(20), StatusInfo.ofDown()),
+					new InstanceStatusChangedEvent(id, 2L, start.minusSeconds(10), StatusInfo.ofUp()),
+					new InstanceStatusChangedEvent(id, 3L, start, StatusInfo.ofDown()),
+					new InstanceInfoChangedEvent(id, 4L, start.plusSeconds(5), Info.empty()))))
+			.verifyComplete();
+
+		StatusInfo latest = StatusInfo.ofDown(Map.of("error", "timeout"));
+		StepVerifier.create(store.append(List.of(
+				new InstanceStatusChangedEvent(id, 5L, start.plusSeconds(10),
+						StatusInfo.ofDown(Map.of("error", "unavailable"))),
+				new InstanceStatusChangedEvent(id, 6L, start.plusSeconds(20), latest))))
+			.verifyComplete();
+
+		StepVerifier.create(new EventsourcingInstanceRepository(store).find(id)).assertNext((instance) -> {
+			assertThat(instance.getStatusTimestamp()).isEqualTo(start);
+			assertThat(instance.getStatusInfo()).isEqualTo(latest);
+			assertThat(instance.getVersion()).isEqualTo(6L);
+		}).verifyComplete();
+		StepVerifier.create(store.find(id).ofType(InstanceStatusChangedEvent.class).map(InstanceEvent::getVersion))
+			.expectNext(2L, 3L, 6L)
+			.verifyComplete();
+	}
+
+	@Test
+	void should_not_carry_a_status_timestamp_across_registrations() {
+		InstanceEventStore store = createStore(4);
+		Instant restart = Instant.parse("2025-01-01T00:00:00Z");
+		StepVerifier
+			.create(store.append(List.of(new InstanceRegisteredEvent(id, 0L, restart.minusSeconds(40), registration),
+					new InstanceStatusChangedEvent(id, 1L, restart.minusSeconds(30), StatusInfo.ofUp()),
+					new InstanceDeregisteredEvent(id, 2L, restart.minusSeconds(20)),
+					new InstanceRegisteredEvent(id, 3L, restart.minusSeconds(10), registration),
+					new InstanceStatusChangedEvent(id, 4L, restart, StatusInfo.ofUp()), new InstanceStatusChangedEvent(
+							id, 5L, restart.plusSeconds(10), StatusInfo.ofUp(Map.of("requests", 42))))))
+			.verifyComplete();
+
+		StepVerifier.create(new EventsourcingInstanceRepository(store).find(id))
+			.assertNext((instance) -> assertThat(instance.getStatusTimestamp()).isEqualTo(restart))
+			.verifyComplete();
 	}
 
 	@Test
