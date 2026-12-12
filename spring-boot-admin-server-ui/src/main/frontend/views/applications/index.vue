@@ -125,11 +125,7 @@
                   <sba-status-badge
                     v-if="isGroupedByApplication"
                     class="mr-2"
-                    :status="
-                      applicationStore.findApplicationByInstanceId(
-                        group.instances[0].id,
-                      )?.status
-                    "
+                    :status="group.application?.status"
                   />
 
                   <span v-text="t(group.name)" />
@@ -145,7 +141,7 @@
 
                 <span
                   class="hidden lg:inline ml-4"
-                  v-text="group.instances[0].buildVersion"
+                  v-text="group.buildVersion"
                 />
               </template>
 
@@ -154,11 +150,7 @@
                   :has-notification-filters-support="
                     hasNotificationFiltersSupport
                   "
-                  :item="
-                    applicationStore.findApplicationByInstanceId(
-                      group.instances[0].id,
-                    )
-                  "
+                  :item="group.application"
                   @filter-settings="openNotificationFilterSettings"
                 />
               </template>
@@ -274,11 +266,10 @@ const instanceMatchesFilter = (term: string, instance: Instance) => {
 type NotificationFilterSettingsObject = { id: string; name: string };
 
 type InstancesListType = {
-  name?: string;
-  statusKey?: string;
-  status?: string;
-  instances?: Instance[];
-  applications?: Application[];
+  name: string;
+  instances: Instance[];
+  application?: Application;
+  buildVersion?: string;
 };
 
 const groupingFunctions = {
@@ -357,17 +348,23 @@ const grouped = computed(() => {
   const list = transform<Instance[], InstancesListType[]>(
     grouped,
     (result, instances, name) => {
+      const sorted = sortBy(instances, [
+        (instance) => instance.registration.name,
+      ]);
+      const application = applicationStore.findApplicationByInstanceId(
+        sorted[0].id,
+      );
       result.push({
         name,
-        instances: sortBy(instances, [
-          (instance) => instance.registration.name,
-        ]),
+        instances: sorted,
+        application,
+        buildVersion: getBuildVersion(application, sorted),
       });
     },
     [],
   );
 
-  return sortBy(list, [(item) => getApplicationStatus(item)]);
+  return sortBy(list, [(item) => item.application?.status]);
 });
 
 const refreshApplications = async () => {
@@ -379,9 +376,22 @@ const refreshApplications = async () => {
   }
 };
 
-function getApplicationStatus(item: InstancesListType): string {
-  return applicationStore.findApplicationByInstanceId(item.instances[0].id)
-    ?.status;
+function getBuildVersion(
+  application: Application | undefined,
+  instances: Instance[],
+) {
+  if (
+    isGroupedByApplication.value &&
+    application?.buildVersion &&
+    application.instances.length === instances.length
+  ) {
+    return application.buildVersion;
+  }
+
+  const version = instances[0].buildVersion;
+  return instances.every((instance) => instance.buildVersion === version)
+    ? version
+    : undefined;
 }
 
 const isGroupedByApplication = computed(() => {

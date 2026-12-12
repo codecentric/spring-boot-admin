@@ -92,6 +92,65 @@ describe('Applications', () => {
       });
     });
 
+    describe('build versions', () => {
+      const orders = (versions: string[], buildVersion?: string) =>
+        new Application({
+          name: 'orders',
+          status: 'UP',
+          buildVersion,
+          instances: versions.map((version, index) => ({
+            id: `orders-${index}`,
+            buildVersion: version,
+            statusInfo: { status: 'UP' },
+            registration: {
+              name: 'orders',
+              metadata: { group: index === 0 ? 'blue' : 'green' },
+            },
+          })),
+        });
+
+      it('shows the version range until the rolling update finishes', async () => {
+        applications.value = [orders(['1.10', '1.9'], '1.9 ... 1.10')];
+        expect(await screen.findByText('1.9 ... 1.10')).toBeInTheDocument();
+
+        applications.value = [orders(['1.10', '1.10'], '1.10')];
+        expect(await screen.findByText('1.10')).toBeInTheDocument();
+        expect(screen.queryByText('1.9 ... 1.10')).not.toBeInTheDocument();
+      });
+
+      it('only shows the version of matching instances when filtering', async () => {
+        applications.value = [orders(['1.9', '1.10'], '1.9 ... 1.10')];
+        await userEvent.type(screen.getByLabelText('Filter'), '1.10');
+
+        expect(await screen.findByText('1.10')).toBeInTheDocument();
+        expect(screen.queryByText('1.9 ... 1.10')).not.toBeInTheDocument();
+      });
+
+      it('falls back to a shared instance version if the application has none', async () => {
+        applications.value = [orders(['1.9', '1.9'])];
+
+        expect(await screen.findByText('1.9')).toBeInTheDocument();
+      });
+
+      it('keeps versions separate when grouping by metadata', async () => {
+        applications.value = [orders(['1.9', '1.10'], '1.9 ... 1.10')];
+        await userEvent.click(
+          await screen.findByTitle('Group same instance by same group name'),
+        );
+
+        expect(await screen.findByText('1.9')).toBeInTheDocument();
+        expect(screen.getByText('1.10')).toBeInTheDocument();
+        expect(screen.queryByText('1.9 ... 1.10')).not.toBeInTheDocument();
+
+        applications.value = [orders(['1.9', '1.10', '1.11'], '1.9 ... 1.11')];
+        await waitFor(() => {
+          expect(screen.queryByText('1.10')).not.toBeInTheDocument();
+        });
+        expect(screen.getByText('1.9')).toBeInTheDocument();
+        expect(screen.queryByText('1.9 ... 1.11')).not.toBeInTheDocument();
+      });
+    });
+
     it('when the search does not match, a corresponding text is shown', async () => {
       const filterInput = screen.getByLabelText('Filter');
       await userEvent.type(filterInput, 'does-not-match');
