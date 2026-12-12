@@ -16,11 +16,14 @@
 
 package de.codecentric.boot.admin.server.services;
 
+import java.time.Duration;
+
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceRegistrationUpdatedEvent;
@@ -47,16 +50,20 @@ public class EndpointDetectionTrigger extends AbstractEventHandler<InstanceEvent
 	}
 
 	protected Mono<Void> detectEndpoints(InstanceEvent event) {
-		return this.endpointDetector.detectEndpoints(event.getInstance()).onErrorResume((e) -> {
-			if (QueryIndexEndpointStrategy.isTransportError(e)) {
-				log.warn("Endpoint detection for {} failed, instance unreachable: {}", event.getInstance(),
-						e.toString());
-			}
-			else {
-				log.warn("Unexpected error while detecting endpoints for {}", event.getInstance(), e);
-			}
-			return Mono.empty();
-		});
+		return Mono.defer(() -> this.endpointDetector.detectEndpoints(event.getInstance()))
+			.retryWhen(Retry.backoff(2, Duration.ofSeconds(1))
+				.filter(QueryIndexEndpointStrategy::isTransportError)
+				.onRetryExhaustedThrow((spec, signal) -> signal.failure()))
+			.onErrorResume((e) -> {
+				if (QueryIndexEndpointStrategy.isTransportError(e)) {
+					log.warn("Endpoint detection for {} failed, instance unreachable: {}", event.getInstance(),
+							e.toString());
+				}
+				else {
+					log.warn("Unexpected error while detecting endpoints for {}", event.getInstance(), e);
+				}
+				return Mono.empty();
+			});
 	}
 
 }

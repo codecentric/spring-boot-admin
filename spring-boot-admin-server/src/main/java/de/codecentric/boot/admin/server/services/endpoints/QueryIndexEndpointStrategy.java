@@ -71,9 +71,6 @@ public class QueryIndexEndpointStrategy implements EndpointDetectionStrategy {
 			.get()
 			.uri(managementUrl)
 			.exchangeToMono(this.convert(instance, managementUrl))
-			// shortcut: failed detection is not retried until the next
-			// status/registration event, add scheduled re-detection if instances stay
-			// without endpoints
 			.onErrorResume((e) -> !isTransportError(e), (e) -> {
 				log.warn("Querying actuator-index for instance {} on '{}' failed: {}", instance.getId(), managementUrl,
 						e.toString());
