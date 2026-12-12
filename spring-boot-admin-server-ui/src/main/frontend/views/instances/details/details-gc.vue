@@ -21,7 +21,7 @@
     v-model="panelOpen"
     :title="$t('instances.details.gc.title')"
   >
-    <template #title>
+    <template v-if="current" #title>
       <div
         class="ml-2 text-xs font-mono transition-opacity flex-1 justify-items-end"
         :class="{ 'opacity-0': panelOpen }"
@@ -76,14 +76,13 @@
 
 <script>
 import moment from 'moment';
-import { take } from 'rxjs/operators';
 
 import SbaAccordion from '@/components/sba-accordion.vue';
 
 import subscribing from '@/mixins/subscribing';
 import sbaConfig from '@/sba-config';
 import Instance from '@/services/instance';
-import { concatMap, delay, retryWhen, timer } from '@/utils/rxjs';
+import { pollMetrics } from '@/views/instances/details/pollMetrics';
 import { toMillis } from '@/views/instances/metrics/metric';
 
 export default {
@@ -122,24 +121,18 @@ export default {
       };
     },
     createSubscription() {
-      return timer(0, sbaConfig.uiSettings.pollTimer.gc)
-        .pipe(
-          concatMap(this.fetchMetrics),
-          retryWhen((err) => {
-            return err.pipe(delay(1000), take(5));
-          }),
-        )
-        .subscribe({
-          next: (data) => {
-            this.hasLoaded = true;
-            this.current = data;
-          },
-          error: (error) => {
-            this.hasLoaded = true;
-            console.warn('Fetching GC metrics failed:', error);
-            this.error = error;
-          },
-        });
+      return pollMetrics(
+        sbaConfig.uiSettings.pollTimer.gc,
+        this.fetchMetrics,
+        (error) => {
+          this.hasLoaded = true;
+          this.error = error;
+        },
+      ).subscribe((data) => {
+        this.hasLoaded = true;
+        this.error = null;
+        this.current = data;
+      });
     },
   },
 };

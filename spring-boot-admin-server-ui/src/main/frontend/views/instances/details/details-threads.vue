@@ -21,7 +21,7 @@
     v-model="panelOpen"
     :title="$t('instances.details.threads.title')"
   >
-    <template #title>
+    <template v-if="current" #title>
       <div
         class="ml-2 text-xs font-mono transition-opacity flex-1 justify-items-end"
         :class="{ 'opacity-0': panelOpen }"
@@ -80,15 +80,14 @@
 
 <script>
 import moment from 'moment';
-import { Subject } from 'rxjs';
-import { take, takeUntil } from 'rxjs/operators';
+import { Subject, takeUntil } from 'rxjs';
 
 import SbaAccordion from '@/components/sba-accordion.vue';
 
 import subscribing from '@/mixins/subscribing';
 import sbaConfig from '@/sba-config';
 import Instance from '@/services/instance';
-import { concatMap, delay, retryWhen, timer } from '@/utils/rxjs';
+import { pollMetrics } from '@/views/instances/details/pollMetrics';
 import threadsChart from '@/views/instances/details/threads-chart';
 
 export default {
@@ -141,37 +140,32 @@ export default {
       }
     },
     async fetchMetrics() {
-      const responseLive = this.instance.fetchMetric('jvm.threads.live');
-      const responsePeak = this.instance.fetchMetric('jvm.threads.peak');
-      const responseDaemon = this.instance.fetchMetric('jvm.threads.daemon');
-
+      const [live, peak, daemon] = await Promise.all([
+        this.instance.fetchMetric('jvm.threads.live'),
+        this.instance.fetchMetric('jvm.threads.peak'),
+        this.instance.fetchMetric('jvm.threads.daemon'),
+      ]);
       return {
-        live: (await responseLive).data.measurements[0].value,
-        peak: (await responsePeak).data.measurements[0].value,
-        daemon: (await responseDaemon).data.measurements[0].value,
+        live: live.data.measurements[0].value,
+        peak: peak.data.measurements[0].value,
+        daemon: daemon.data.measurements[0].value,
       };
     },
     createSubscription() {
-      return timer(0, sbaConfig.uiSettings.pollTimer.threads)
-        .pipe(
-          concatMap(this.fetchMetrics),
-          // Stop polling when destroy$ emits (on unmount or instance update)
-          takeUntil(this.destroy$),
-          retryWhen((err) => {
-            return err.pipe(delay(1000), take(5));
-          }),
-        )
-        .subscribe({
-          next: (data) => {
-            this.hasLoaded = true;
-            this.current = data;
-            this.chartData.push({ ...data, timestamp: moment().valueOf() });
-          },
-          error: (error) => {
-            this.hasLoaded = true;
-            console.warn('Fetching threads metrics failed:', error);
-            this.error = error;
-          },
+      return pollMetrics(
+        sbaConfig.uiSettings.pollTimer.threads,
+        this.fetchMetrics,
+        (error) => {
+          this.hasLoaded = true;
+          this.error = error;
+        },
+      )
+        .pipe(takeUntil(this.destroy$))
+        .subscribe((data) => {
+          this.hasLoaded = true;
+          this.error = null;
+          this.current = data;
+          this.chartData.push({ ...data, timestamp: moment().valueOf() });
         });
     },
   },
