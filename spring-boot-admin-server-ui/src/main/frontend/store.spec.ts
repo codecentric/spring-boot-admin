@@ -157,6 +157,76 @@ describe('store listeners', () => {
   });
 });
 
+describe('manual refresh', () => {
+  const app = (name: string, status = 'UP') =>
+    new Application({ name, status, instances: [{ id: name }] });
+
+  it('reconciles the snapshot without undoing live updates during the request', async () => {
+    const store = new ApplicationStore();
+    const changed = vi.fn();
+    store.addEventListener('changed', changed);
+    store.updateApplications([app('stale'), app('orders'), app('retired')]);
+    const billing = app('billing');
+    const list = vi.spyOn(Application, 'list').mockResolvedValueOnce({
+      data: [app('orders'), app('retired'), billing],
+    } as never);
+    try {
+      const pending = store.reload();
+      const down = app('orders', 'DOWN');
+      const catalog = app('catalog');
+      store.updateApplications([
+        down,
+        catalog,
+        new Application({ name: 'retired', instances: [] }),
+      ]);
+      await pending;
+
+      expect(changed).toHaveBeenLastCalledWith([down, catalog, billing]);
+    } finally {
+      list.mockRestore();
+    }
+  });
+
+  it('ignores a late response after a newer refresh completes', async () => {
+    const store = new ApplicationStore();
+    const latest = app('orders', 'DOWN');
+    let finish!: () => void;
+    const list = vi
+      .spyOn(Application, 'list')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ data: [app('orders')] } as never);
+          }),
+      )
+      .mockResolvedValueOnce({ data: [latest] } as never);
+    try {
+      const first = store.reload();
+      await store.reload();
+      finish();
+      await first;
+      expect(store.findApplicationByInstanceId('orders')).toBe(latest);
+    } finally {
+      list.mockRestore();
+    }
+  });
+
+  it('leaves the last good list in place if the request fails', async () => {
+    const store = new ApplicationStore();
+    const current = app('orders');
+    store.updateApplications([current]);
+    const list = vi
+      .spyOn(Application, 'list')
+      .mockRejectedValueOnce(new Error('Offline'));
+    try {
+      await expect(store.reload()).rejects.toThrow('Offline');
+      expect(store.findApplicationByInstanceId('orders')).toBe(current);
+    } finally {
+      list.mockRestore();
+    }
+  });
+});
+
 it.each([false, true])(
   'reconciles the application list on reconnect (empty snapshot: %s)',
   async (empty) => {
