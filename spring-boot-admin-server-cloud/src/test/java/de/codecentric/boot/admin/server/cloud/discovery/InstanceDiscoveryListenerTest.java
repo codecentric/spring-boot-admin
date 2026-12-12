@@ -30,6 +30,7 @@ import org.springframework.cloud.client.discovery.event.HeartbeatEvent;
 import org.springframework.cloud.client.discovery.event.InstanceRegisteredEvent;
 import org.springframework.cloud.client.discovery.event.ParentHeartbeatEvent;
 import reactor.test.StepVerifier;
+import reactor.test.publisher.TestPublisher;
 
 import de.codecentric.boot.admin.server.domain.entities.EventsourcingInstanceRepository;
 import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
@@ -44,6 +45,7 @@ import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -100,6 +102,23 @@ class InstanceDiscoveryListenerTest {
 		this.listener.discover();
 		StepVerifier.create(this.registry.getInstances("orders")).verifyComplete();
 		StepVerifier.create(this.registry.getInstances("billing")).expectNextCount(1).verifyComplete();
+	}
+
+	@Test
+	void should_not_cancel_other_registrations_when_one_fails_in_flight() {
+		when(this.discovery.getServices()).thenReturn(List.of("orders", "billing"));
+		when(this.discovery.getInstances("orders"))
+			.thenReturn(List.of(new DefaultServiceInstance("one", "orders", "localhost", 8080, false)));
+		when(this.discovery.getInstances("billing"))
+			.thenReturn(List.of(new DefaultServiceInstance("two", "billing", "localhost", 8081, false)));
+		TestPublisher<InstanceId> orders = TestPublisher.create();
+		TestPublisher<InstanceId> billing = TestPublisher.create();
+		doReturn(orders.mono(), billing.mono()).when(this.registry).register(any());
+
+		this.listener.discover();
+		orders.error(new IllegalStateException("Registration failed"));
+
+		billing.assertSubscribers(1).emit(InstanceId.of("two"));
 	}
 
 	@Test
