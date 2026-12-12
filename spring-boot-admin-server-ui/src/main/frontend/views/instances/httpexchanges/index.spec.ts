@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { screen, waitFor } from '@testing-library/vue';
+import { fireEvent, screen, waitFor } from '@testing-library/vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Instance from '@/services/instance';
@@ -39,6 +39,50 @@ describe('HttpExchanges - excludeActuator', () => {
     instance.hasEndpoint = vi.fn().mockReturnValue(true);
     return instance;
   };
+
+  it('keeps paused requests visible when new traffic fills the buffer', async () => {
+    vi.useFakeTimers();
+    const page = (paths: string[]) => ({
+      data: {
+        exchanges: paths.map((path) => ({
+          timestamp: '2026-01-01T00:00:00Z',
+          request: {
+            uri: 'http://service/' + path,
+            method: 'GET',
+            headers: {},
+          },
+          response: { status: 200, headers: {} },
+        })),
+      },
+    });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(page(['orders', 'billing']))
+      .mockResolvedValue(page(['search', 'catalog']));
+    const { unmount } = render(HttpExchanges, {
+      props: { instance: createInstance(fetch) },
+      global: { stubs: { SbaExchangesChart: true } },
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(1);
+      const follow = screen.getByTitle('instances.httpexchanges.auto_follow');
+      await fireEvent.update(screen.getByRole('spinbutton'), '2');
+      await fireEvent.click(follow);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('http://service/orders')).toBeVisible();
+      expect(screen.getByText('http://service/billing')).toBeVisible();
+      expect(screen.queryByText('http://service/search')).toBeNull();
+
+      await fireEvent.click(follow);
+      expect(screen.queryByText('http://service/orders')).toBeNull();
+      expect(screen.getByText('http://service/search')).toBeVisible();
+      expect(screen.getByText('http://service/catalog')).toBeVisible();
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
 
   it('excludes a custom management path while keeping similarly named business endpoints', async () => {
     const base = 'http://service:8080';
