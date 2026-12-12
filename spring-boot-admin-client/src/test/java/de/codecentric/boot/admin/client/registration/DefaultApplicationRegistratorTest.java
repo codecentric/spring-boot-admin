@@ -104,6 +104,42 @@ class DefaultApplicationRegistratorTest {
 	}
 
 	@Test
+	void deregister_should_contact_the_server_that_accepted_the_registration_after_failover() {
+		String primary = "http://sba:8080/instances";
+		String backup = "http://sba2:8080/instances";
+		ApplicationRegistrator registrator = new DefaultApplicationRegistrator(() -> this.application,
+				this.registrationClient, new String[] { primary, backup }, true);
+		when(this.registrationClient.register(primary, this.application)).thenThrow(new RestClientException("Error"));
+		when(this.registrationClient.register(backup, this.application)).thenReturn("backup-id");
+
+		assertThat(registrator.register()).isTrue();
+		assertThat(registrator.getRegisteredId()).isEqualTo("backup-id");
+		registrator.deregister();
+
+		verify(this.registrationClient).deregister(backup, "backup-id");
+		verify(this.registrationClient, never()).deregister(primary, "backup-id");
+		assertThat(registrator.getRegisteredId()).isNull();
+	}
+
+	@Test
+	void deregister_should_follow_the_latest_successful_refresh() {
+		String primary = "http://sba:8080/instances";
+		String backup = "http://sba2:8080/instances";
+		ApplicationRegistrator registrator = new DefaultApplicationRegistrator(() -> this.application,
+				this.registrationClient, new String[] { primary, backup }, true);
+		when(this.registrationClient.register(primary, this.application)).thenThrow(new RestClientException("Error"))
+			.thenReturn("primary-id");
+		when(this.registrationClient.register(backup, this.application)).thenReturn("backup-id");
+
+		registrator.register();
+		registrator.register();
+		registrator.deregister();
+
+		verify(this.registrationClient).deregister(primary, "primary-id");
+		verify(this.registrationClient, never()).deregister(eq(backup), any());
+	}
+
+	@Test
 	void deregister_should_try_next_on_error() {
 		ApplicationRegistrator registrator = new DefaultApplicationRegistrator(() -> this.application,
 				this.registrationClient, new String[] { "http://sba:8080/instances", "http://sba2:8080/instances" },

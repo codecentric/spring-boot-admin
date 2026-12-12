@@ -16,9 +16,13 @@
 
 package de.codecentric.boot.admin.client.registration;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,6 +41,8 @@ public class DefaultApplicationRegistrator implements ApplicationRegistrator {
 	private final boolean registerOnce;
 
 	private final RegistrationClient registrationClient;
+
+	@Nullable private String lastRegisteredUrl;
 
 	public DefaultApplicationRegistrator(ApplicationFactory applicationFactory, RegistrationClient registrationClient,
 			String[] adminUrls, boolean registerOnce) {
@@ -66,6 +72,7 @@ public class DefaultApplicationRegistrator implements ApplicationRegistrator {
 				attempt.reset();
 				isRegistrationSuccessful = true;
 				if (this.registerOnce) {
+					this.lastRegisteredUrl = adminUrl;
 					break;
 				}
 			}
@@ -101,7 +108,7 @@ public class DefaultApplicationRegistrator implements ApplicationRegistrator {
 
 	@Override
 	public synchronized void deregister() {
-		for (String adminUrl : this.adminUrls) {
+		for (String adminUrl : deregistrationUrls()) {
 			String key = registrationKey(adminUrl);
 			String id = this.registeredIds.get(key);
 			if (id == null) {
@@ -119,6 +126,16 @@ public class DefaultApplicationRegistrator implements ApplicationRegistrator {
 						ex.getMessage());
 			}
 		}
+	}
+
+	private List<String> deregistrationUrls() {
+		List<String> urls = new ArrayList<>(Arrays.asList(this.adminUrls));
+		if (this.registerOnce && this.lastRegisteredUrl != null) {
+			// Try the server that issued the ID before falling back to the other nodes.
+			urls.remove(this.lastRegisteredUrl);
+			urls.add(0, this.lastRegisteredUrl);
+		}
+		return urls;
 	}
 
 	@Override
