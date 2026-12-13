@@ -26,9 +26,9 @@ import org.springframework.boot.actuate.autoconfigure.web.server.ManagementServe
 import org.springframework.boot.actuate.endpoint.web.PathMappedEndpoints;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.boot.web.server.autoconfigure.ServerProperties;
@@ -49,8 +49,8 @@ import de.codecentric.boot.admin.client.registration.metadata.MetadataContributo
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication
-@ConditionalOnClass(InetUtils.class)
-@ConditionalOnBean(InetUtils.class)
+@ConditionalOnClass({ InetUtils.class, ServerProperties.class })
+@ConditionalOnSingleCandidate(InetUtils.class)
 @Conditional(SpringBootAdminClientEnabledCondition.class)
 @AutoConfigureAfter({ UtilAutoConfiguration.class, SpringBootAdminClientCloudFoundryAutoConfiguration.class })
 @AutoConfigureBefore(SpringBootAdminClientAutoConfiguration.class)

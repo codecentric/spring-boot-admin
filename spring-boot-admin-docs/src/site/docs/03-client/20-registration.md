@@ -186,7 +186,7 @@ spring:
 
 ### Spring Cloud InetUtils
 
-When a Spring Cloud `InetUtils` bean is available, the client uses it to select the local address for registration.
+When Spring can select a single Spring Cloud `InetUtils` candidate, such as the only bean or a primary bean, the client uses it to select the local address for registration.
 The servlet and reactive factories retain their usual context paths and management URL handling.
 
 For example, prefer a network and ignore interfaces through Spring Cloud configuration:
@@ -208,7 +208,7 @@ spring:
 
 Explicit registration URLs, `server.address`, and `management.server.address` retain their usual precedence.
 If `InetUtils` returns no address, the client falls back to `InetAddress.getLocalHost()`.
-Applications without Spring Cloud continue to use the default factories.
+Applications without an eligible `InetUtils` candidate and applications deployed to external servlet containers without Spring Boot’s embedded web-server support continue to use the default factories.
 Custom `ApplicationFactory` beans and the Cloud Foundry factory take precedence over the InetUtils factories.
 
 ### Custom ApplicationFactory

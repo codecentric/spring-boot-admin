@@ -50,6 +50,7 @@ import de.codecentric.boot.admin.client.registration.InetUtilsReactiveApplicatio
 import de.codecentric.boot.admin.client.registration.InetUtilsServletApplicationFactory;
 import de.codecentric.boot.admin.client.registration.ReactiveApplicationFactory;
 import de.codecentric.boot.admin.client.registration.ServletApplicationFactory;
+import de.codecentric.boot.admin.client.registration.ServletContainerApplicationFactory;
 import de.codecentric.boot.admin.client.registration.metadata.MetadataContributor;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,6 +85,29 @@ class SpringBootAdminClientInetUtilsAutoConfigurationTest {
 			assertThat(context).hasSingleBean(ApplicationFactory.class);
 			assertThat(context.getBean(ApplicationFactory.class)).isExactlyInstanceOf(inetUtilsFactoryType(type));
 		});
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = WebApplicationType.class, names = { "SERVLET", "REACTIVE" })
+	void with_ambiguous_inetutils_beans(WebApplicationType type) {
+		contextRunner(type).withBean("firstInetUtils", InetUtils.class, () -> mock(InetUtils.class))
+			.withBean("secondInetUtils", InetUtils.class, () -> mock(InetUtils.class))
+			.run((context) -> {
+				assertThat(context).hasSingleBean(ApplicationFactory.class);
+				assertThat(context.getBean(ApplicationFactory.class)).isExactlyInstanceOf(defaultFactoryType(type));
+			});
+	}
+
+	@Test
+	void servlet_container_without_embedded_server_with_inetutils() {
+		contextRunner(WebApplicationType.SERVLET)
+			.withClassLoader(new FilteredClassLoader("org.springframework.boot.web.server."))
+			.withBean(InetUtils.class, () -> mock(InetUtils.class))
+			.run((context) -> {
+				assertThat(context).hasSingleBean(ApplicationFactory.class);
+				assertThat(context.getBean(ApplicationFactory.class))
+					.isExactlyInstanceOf(ServletContainerApplicationFactory.class);
+			});
 	}
 
 	@ParameterizedTest
