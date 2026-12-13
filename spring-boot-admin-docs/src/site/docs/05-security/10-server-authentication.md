@@ -571,6 +571,10 @@ identity provider. Spring Boot Admin's own login form is not shown, because it i
 
 ## Role-Based Access Control
 
+Spring Boot Admin does not define built-in role names or a role hierarchy. The `ADMIN`, `USER`, and `CLIENT` roles below
+are examples defined by the application's Spring Security configuration; that configuration determines their permissions.
+These rules authorize HTTP requests rather than providing per-view role grants in the Spring Boot Admin UI.
+
 Restrict access by roles. The example uses `java.util.List` and `org.springframework.http.HttpMethod` in addition to the
 imports of the complete configuration above. Rules are evaluated in order, so the most specific rules come first:
 `USER` is read-only, while `ADMIN` may also send state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) through the
