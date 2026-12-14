@@ -30,6 +30,7 @@ import de.codecentric.boot.admin.server.mcp.tools.CachesTools;
 import de.codecentric.boot.admin.server.mcp.tools.EnvTools;
 import de.codecentric.boot.admin.server.mcp.tools.HealthTools;
 import de.codecentric.boot.admin.server.mcp.tools.HttpExchangesTools;
+import de.codecentric.boot.admin.server.mcp.tools.InfoTools;
 import de.codecentric.boot.admin.server.mcp.tools.LoggerLevelTools;
 import de.codecentric.boot.admin.server.mcp.tools.LoggersTools;
 import de.codecentric.boot.admin.server.mcp.tools.LogsTools;
@@ -226,6 +227,17 @@ public class McpAutoConfiguration {
 	@OnMcpToolEnabled("beans")
 	public BeansTools beansTools(ActuatorClient actuatorClient) {
 		return new BeansTools(actuatorClient);
+	}
+
+	/**
+	 * Creates the {@link InfoTools} bean for reading application info.
+	 * @param actuatorClient the shared actuator call helper
+	 * @return the configured {@link InfoTools}
+	 */
+	@Bean
+	@OnMcpToolEnabled("info")
+	public InfoTools infoTools(ActuatorClient actuatorClient) {
+		return new InfoTools(actuatorClient);
 	}
 
 }

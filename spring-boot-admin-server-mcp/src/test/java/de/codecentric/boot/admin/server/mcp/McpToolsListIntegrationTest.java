@@ -54,7 +54,7 @@ class McpToolsListIntegrationTest {
 
 	private static final Set<String> READ_TOOLS = Set.of("list-applications", "get-health", "get-status",
 			"list-metrics", "get-metrics", "get-env", "list-env", "get-logs", "list-loggers", "get-logger",
-			"get-thread-dump", "get-http-exchanges", "get-scheduled-tasks", "list-caches", "list-beans");
+			"get-thread-dump", "get-http-exchanges", "get-scheduled-tasks", "list-caches", "list-beans", "get-info");
 
 	static Stream<Arguments> readOnlyConfigurations() {
 		return Stream.of(arguments("read-only", List.of("spring.boot.admin.mcp.read-only=true")),

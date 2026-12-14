@@ -38,6 +38,7 @@ import de.codecentric.boot.admin.server.mcp.tools.CachesTools;
 import de.codecentric.boot.admin.server.mcp.tools.EnvTools;
 import de.codecentric.boot.admin.server.mcp.tools.HealthTools;
 import de.codecentric.boot.admin.server.mcp.tools.HttpExchangesTools;
+import de.codecentric.boot.admin.server.mcp.tools.InfoTools;
 import de.codecentric.boot.admin.server.mcp.tools.LoggerLevelTools;
 import de.codecentric.boot.admin.server.mcp.tools.LoggersTools;
 import de.codecentric.boot.admin.server.mcp.tools.LogsTools;
@@ -78,6 +79,7 @@ class McpAutoConfigurationTest {
 			assertThat(context).doesNotHaveBean(ScheduledTasksTools.class);
 			assertThat(context).doesNotHaveBean(CachesTools.class);
 			assertThat(context).doesNotHaveBean(BeansTools.class);
+			assertThat(context).doesNotHaveBean(InfoTools.class);
 		});
 	}
 
@@ -99,6 +101,7 @@ class McpAutoConfigurationTest {
 			assertThat(context).hasSingleBean(ScheduledTasksTools.class);
 			assertThat(context).hasSingleBean(CachesTools.class);
 			assertThat(context).hasSingleBean(BeansTools.class);
+			assertThat(context).hasSingleBean(InfoTools.class);
 		});
 	}
 
@@ -302,6 +305,17 @@ class McpAutoConfigurationTest {
 	}
 
 	@Test
+	void infoDisabled_infoToolBeanAbsentOthersPresent() {
+		this.contextRunner
+			.withPropertyValues("spring.boot.admin.mcp.enabled=true", "spring.boot.admin.mcp.tools.info=false")
+			.run((context) -> {
+				assertThat(context).doesNotHaveBean(InfoTools.class);
+				assertThat(context).hasSingleBean(HealthTools.class);
+				assertThat(context).hasSingleBean(EnvTools.class);
+			});
+	}
+
+	@Test
 	void toolsEnabledFalse_allToolBeansAbsent() {
 		this.contextRunner
 			.withPropertyValues("spring.boot.admin.mcp.enabled=true", "spring.boot.admin.mcp.tools.enabled=false")
@@ -320,6 +334,7 @@ class McpAutoConfigurationTest {
 				assertThat(context).doesNotHaveBean(ScheduledTasksTools.class);
 				assertThat(context).doesNotHaveBean(CachesTools.class);
 				assertThat(context).doesNotHaveBean(BeansTools.class);
+				assertThat(context).doesNotHaveBean(InfoTools.class);
 			});
 	}
 
@@ -343,6 +358,7 @@ class McpAutoConfigurationTest {
 				assertThat(context).doesNotHaveBean(ScheduledTasksTools.class);
 				assertThat(context).doesNotHaveBean(CachesTools.class);
 				assertThat(context).doesNotHaveBean(BeansTools.class);
+				assertThat(context).doesNotHaveBean(InfoTools.class);
 			});
 	}
 
