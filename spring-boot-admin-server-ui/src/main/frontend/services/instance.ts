@@ -433,6 +433,17 @@ class Instance {
     );
   }
 
+  async downloadLogfile() {
+    const response = await this.axios.get(uri`actuator/logfile`, {
+      responseType: 'text',
+      headers: { Accept: 'text/plain' },
+    });
+    const blob = new Blob([response.data], {
+      type: 'text/plain;charset=utf-8',
+    });
+    saveAs(blob, this.registration.name + '-logfile.log');
+  }
+
   async fetchLogfileRange(start: number, end: number): Promise<LogfileRange> {
     const response = await this.axios.get(uri`actuator/logfile`, {
       responseType: 'text',

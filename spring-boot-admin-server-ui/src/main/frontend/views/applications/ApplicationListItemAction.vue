@@ -14,7 +14,7 @@
       :id="`nf-settings-${item.name || item.id}`"
       :size="size === 'xs' ? '2xs' : undefined"
       :title="$t('applications.actions.notification_filters')"
-      @click.stop="$emit('filter-settings', item)"
+      @click.stop="$emit('filter-settings', item, $event)"
     >
       <font-awesome-icon
         :size="size"

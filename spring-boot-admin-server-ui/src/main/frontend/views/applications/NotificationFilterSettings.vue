@@ -15,7 +15,7 @@
   -->
 
 <template>
-  <sba-panel class="shadow-xl">
+  <div>
     <template v-if="!activeFilter">
       <div class="mb-3">
         <p class="flex flex-wrap items-center gap-2 leading-9">
@@ -86,7 +86,7 @@
         </div>
       </div>
     </template>
-  </sba-panel>
+  </div>
 </template>
 <script>
 import { useI18n } from 'vue-i18n';

@@ -159,7 +159,7 @@
                       group.instances[0].id,
                     )
                   "
-                  @filter-settings="toggleNotificationFilterSettings"
+                  @filter-settings="openNotificationFilterSettings"
                 />
               </template>
 
@@ -185,7 +185,7 @@
                         :item="instance"
                         class="md:hidden"
                         size="xs"
-                        @filter-settings="toggleNotificationFilterSettings"
+                        @filter-settings="openNotificationFilterSettings"
                       />
                     </div>
                   </template>
@@ -194,20 +194,24 @@
             </sba-panel>
           </template>
 
-          <NotificationFilterSettings
-            v-if="showNotificationFilterSettingsObject"
-            v-on-clickaway="() => toggleNotificationFilterSettings(null)"
-            v-popper="
-              `nf-settings-${
-                showNotificationFilterSettingsObject.id ||
-                showNotificationFilterSettingsObject.name
-              }`
-            "
-            :notification-filters="notificationFilters"
-            :object="showNotificationFilterSettingsObject"
-            @filter-add="addFilter"
-            @filter-remove="removeFilter"
-          />
+          <!--
+            @click.stop keeps clicks inside the popover from reaching the
+            click-away handlers of the groups, which would close it and
+            deselect the application.
+          -->
+          <Popover
+            ref="notificationFilterPopover"
+            class="shadow-xl!"
+            @click.stop
+          >
+            <NotificationFilterSettings
+              v-if="showNotificationFilterSettingsObject"
+              :notification-filters="notificationFilters"
+              :object="showNotificationFilterSettingsObject"
+              @filter-add="addFilter"
+              @filter-remove="removeFilter"
+            />
+          </Popover>
         </template>
       </div>
     </section>
@@ -218,6 +222,7 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { useNotificationCenter } from '@stekoe/vue-toast-notificationcenter';
 import { groupBy, sortBy, transform } from 'lodash-es';
+import { Popover } from 'primevue';
 import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -404,6 +409,7 @@ async function scrollIntoView(id) {
 const showNotificationFilterSettingsObject = ref(
   null as unknown as NotificationFilterSettingsObject,
 );
+const notificationFilterPopover = ref<InstanceType<typeof Popover>>();
 const setGroupingFunction = (key: keyof typeof groupingFunctions) => {
   groupingFunction.value = groupingFunctions[key];
   expandedGroups.value = [];
@@ -437,7 +443,7 @@ function deselect(event: Event, expectedSelected: string) {
   if (event && event.target instanceof HTMLAnchorElement) {
     return;
   }
-  toggleNotificationFilterSettings(null);
+  closeNotificationFilterSettings();
   if (!expectedSelected || props.selected === expectedSelected) {
     router.push({ name: 'applications' });
   }
@@ -459,7 +465,7 @@ async function addFilter({ object, ttl }) {
   } catch (error) {
     console.warn('Adding notification filter failed:', error);
   } finally {
-    toggleNotificationFilterSettings(null);
+    closeNotificationFilterSettings();
   }
 }
 
@@ -471,12 +477,29 @@ async function removeFilter(activeFilter) {
   } catch (error) {
     console.warn('Deleting notification filter failed:', error);
   } finally {
-    toggleNotificationFilterSettings(null);
+    closeNotificationFilterSettings();
   }
 }
 
-function toggleNotificationFilterSettings(obj) {
-  showNotificationFilterSettingsObject.value = obj ? obj : null;
+function closeNotificationFilterSettings() {
+  notificationFilterPopover.value?.hide();
+}
+
+async function openNotificationFilterSettings(
+  obj: NotificationFilterSettingsObject,
+  event: Event,
+) {
+  // currentTarget is only set while the event is dispatched, so read it
+  // before awaiting anything.
+  const target = event.currentTarget as HTMLElement;
+
+  // Popover only aligns itself when it is shown, so close it first in case
+  // it is open at another bell (a no-op if it is closed).
+  closeNotificationFilterSettings();
+  await nextTick();
+
+  showNotificationFilterSettingsObject.value = obj;
+  notificationFilterPopover.value?.show(event, target);
 }
 </script>
 
@@ -484,11 +507,10 @@ function toggleNotificationFilterSettings(obj) {
 import { defineComponent } from 'vue';
 import { directive as onClickaway } from 'vue3-click-away';
 
-import Popper from '@/directives/popper';
 import handle from '@/views/applications/handle.vue';
 
 export default defineComponent({
-  directives: { Popper, onClickaway },
+  directives: { onClickaway },
   install({ viewRegistry }) {
     viewRegistry.addView({
       path: '/applications/:selected?',
