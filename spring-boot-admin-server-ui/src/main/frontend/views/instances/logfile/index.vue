@@ -820,7 +820,7 @@ export default {
       });
     },
     downloadLogfile() {
-      window.open(`instances/${this.instance.id}/actuator/logfile`, '_blank');
+      this.instance.downloadLogfile();
     },
   },
   install({ viewRegistry }) {
