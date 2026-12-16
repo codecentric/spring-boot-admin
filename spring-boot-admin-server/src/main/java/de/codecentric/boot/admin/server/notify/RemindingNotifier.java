@@ -58,11 +58,6 @@ public class RemindingNotifier extends AbstractEventNotifier {
 
 	private final InstanceRepository repository;
 
-	/**
-	 * -- SETTER -- Set the interval used to check for reminders.
-	 * @param checkReminderInterval the interval used to check for reminders
-	 */
-	@Setter
 	private Duration checkReminderInterval = Duration.ofSeconds(10);
 
 	@Setter
@@ -176,6 +171,14 @@ public class RemindingNotifier extends AbstractEventNotifier {
 		String[] copy = Arrays.copyOf(reminderStatuses, reminderStatuses.length);
 		Arrays.sort(copy);
 		this.reminderStatuses = copy;
+	}
+
+	/**
+	 * Set the interval used to check for reminders.
+	 * @param checkReminderInterval the interval used to check for reminders
+	 */
+	public void setCheckReminderInterval(Duration checkReminderInterval) {
+		this.checkReminderInterval = checkReminderInterval;
 	}
 
 	/**
