@@ -65,6 +65,12 @@ Each tool group below corresponds to an actuator endpoint. For a tool to work, t
 | -------------------- | ----------------------------------------------------------------------------------------- |
 | `get-http-exchanges` | Returns recent HTTP exchanges (method, URI, status, duration); supports a limit parameter |
 
+### Info[​](#info "Direct link to Info")
+
+| Tool       | Description                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `get-info` | Returns the application info (build, git and custom info contributors), flattened to dotted keys such as `build.version` |
+
 ### Logfile[​](#logfile "Direct link to Logfile")
 
 | Tool       | Description                                            |
@@ -448,19 +454,20 @@ Assistant: Configuration refreshed for inventory-service. Changed keys: ["app.fe
 
 Certain tools require additional setup in the monitored applications:
 
-| Tool                                               | Requirement                                                                                                                                        |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get-logs`                                         | `logging.file.name` or `logging.file.path` configured; `logfile` actuator endpoint exposed                                                         |
-| `get-env` / `list-env`                             | `env` actuator endpoint exposed. Values are masked (`******`) unless `management.endpoint.env.show-values` is set to `ALWAYS` or `WHEN_AUTHORIZED` |
-| `restart-application`                              | `management.endpoint.restart.enabled=true`; restart actuator endpoint exposed                                                                      |
-| `refresh-configuration`                            | Spring Cloud Context on classpath (`spring-cloud-starter`); `refresh` endpoint exposed                                                             |
-| `list-loggers` / `get-logger` / `set-logger-level` | `loggers` actuator endpoint exposed                                                                                                                |
-| `get-thread-dump`                                  | `threaddump` actuator endpoint exposed                                                                                                             |
-| `get-http-exchanges`                               | An `HttpExchangeRepository` bean (e.g. `InMemoryHttpExchangeRepository`); `httpexchanges` actuator endpoint exposed                                |
-| `get-scheduled-tasks`                              | `scheduledtasks` actuator endpoint exposed                                                                                                         |
-| `list-caches`                                      | `caches` actuator endpoint exposed; application must use Spring's cache abstraction                                                                |
-| `list-beans`                                       | `beans` actuator endpoint exposed                                                                                                                  |
-| All read tools                                     | Actuator endpoints exposed: `management.endpoints.web.exposure.include=*`                                                                          |
+| Tool                                               | Requirement                                                                                                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get-logs`                                         | `logging.file.name` or `logging.file.path` configured; `logfile` actuator endpoint exposed                                                                          |
+| `get-env` / `list-env`                             | `env` actuator endpoint exposed. Values are masked (`******`) unless `management.endpoint.env.show-values` is set to `ALWAYS` or `WHEN_AUTHORIZED`                  |
+| `restart-application`                              | `management.endpoint.restart.enabled=true`; restart actuator endpoint exposed                                                                                       |
+| `refresh-configuration`                            | Spring Cloud Context on classpath (`spring-cloud-starter`); `refresh` endpoint exposed                                                                              |
+| `list-loggers` / `get-logger` / `set-logger-level` | `loggers` actuator endpoint exposed                                                                                                                                 |
+| `get-thread-dump`                                  | `threaddump` actuator endpoint exposed                                                                                                                              |
+| `get-http-exchanges`                               | An `HttpExchangeRepository` bean (e.g. `InMemoryHttpExchangeRepository`); `httpexchanges` actuator endpoint exposed                                                 |
+| `get-scheduled-tasks`                              | `scheduledtasks` actuator endpoint exposed                                                                                                                          |
+| `list-caches`                                      | `caches` actuator endpoint exposed; application must use Spring's cache abstraction                                                                                 |
+| `list-beans`                                       | `beans` actuator endpoint exposed                                                                                                                                   |
+| `get-info`                                         | `info` actuator endpoint exposed; content comes from the application's info contributors (e.g. `build-info` goal of the Spring Boot build plugin, `git.properties`) |
+| All read tools                                     | Actuator endpoints exposed: `management.endpoints.web.exposure.include=*`                                                                                           |
 
 application.yml (monitored application)
 
@@ -622,6 +629,7 @@ opencode.json
 | `spring.boot.admin.mcp.tools.scheduled-tasks` | `true`  | Register the `get-scheduled-tasks` tool                                                                                                                                                            |
 | `spring.boot.admin.mcp.tools.caches`          | `true`  | Register the `list-caches` tool                                                                                                                                                                    |
 | `spring.boot.admin.mcp.tools.beans`           | `true`  | Register the `list-beans` tool                                                                                                                                                                     |
+| `spring.boot.admin.mcp.tools.info`            | `true`  | Register the `get-info` tool                                                                                                                                                                       |
 
 The `spring.boot.admin.mcp.tools.*` flags toggle tool availability **on the Spring Boot Admin server** —
 
