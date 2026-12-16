@@ -59,9 +59,7 @@ public class RemindingNotifier extends AbstractEventNotifier {
 	private final InstanceRepository repository;
 
 	/**
-	 * -- SETTER --
-	 *  Set the interval used to check for reminders.
-	 *
+	 * -- SETTER -- Set the interval used to check for reminders.
 	 * @param checkReminderInterval the interval used to check for reminders
 	 */
 	@Setter
