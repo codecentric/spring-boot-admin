@@ -78,6 +78,12 @@ Each tool group below corresponds to an actuator endpoint. For a tool to work, t
 |---|---|
 | `get-http-exchanges` | Returns recent HTTP exchanges (method, URI, status, duration); supports a limit parameter |
 
+### Info
+
+| Tool | Description |
+|---|---|
+| `get-info` | Returns the application info (build, git and custom info contributors), flattened to dotted keys such as `build.version` |
+
 ### Logfile
 
 | Tool | Description |
@@ -377,6 +383,7 @@ Certain tools require additional setup in the monitored applications:
 | `get-scheduled-tasks`                              | `scheduledtasks` actuator endpoint exposed                                                                                                         |
 | `list-caches`                                      | `caches` actuator endpoint exposed; application must use Spring's cache abstraction                                                                |
 | `list-beans`                                       | `beans` actuator endpoint exposed                                                                                                                  |
+| `get-info`                                         | `info` actuator endpoint exposed; content comes from the application's info contributors (e.g. `build-info` goal of the Spring Boot build plugin, `git.properties`) |
 | All read tools                                     | Actuator endpoints exposed: `management.endpoints.web.exposure.include=*`                                                                          |
 
 ```yaml title="application.yml (monitored application)"
@@ -491,6 +498,7 @@ Then pass credentials in the MCP client configuration. `SBA_BASIC_AUTH` must con
 | `spring.boot.admin.mcp.tools.scheduled-tasks` | `true`                            | Register the `get-scheduled-tasks` tool                                                                                       |
 | `spring.boot.admin.mcp.tools.caches`          | `true`                            | Register the `list-caches` tool                                                                                               |
 | `spring.boot.admin.mcp.tools.beans`           | `true`                            | Register the `list-beans` tool                                                                                                |
+| `spring.boot.admin.mcp.tools.info`            | `true`                            | Register the `get-info` tool                                                                                                  |
 
 :::note The `spring.boot.admin.mcp.tools.*` flags toggle tool availability **on the Spring Boot Admin server** —
 a disabled category is never advertised to MCP clients. They are independent of the monitored applications'

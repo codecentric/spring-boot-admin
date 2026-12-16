@@ -208,6 +208,11 @@ public class McpProperties {
 		private boolean beans = true;
 
 		/**
+		 * Whether the {@code get-info} tool is available.
+		 */
+		private boolean info = true;
+
+		/**
 		 * Returns the deprecated {@code operations} flag.
 		 * @return the configured value, or {@code null} when not set
 		 * @deprecated since 4.1.6 for removal, use
