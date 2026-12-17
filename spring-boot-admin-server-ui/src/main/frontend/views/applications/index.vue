@@ -388,10 +388,7 @@ function getBuildVersion(
     return application.buildVersion;
   }
 
-  const version = instances[0].buildVersion;
-  return instances.every((instance) => instance.buildVersion === version)
-    ? version
-    : undefined;
+  return instances[0].buildVersion;
 }
 
 const isGroupedByApplication = computed(() => {

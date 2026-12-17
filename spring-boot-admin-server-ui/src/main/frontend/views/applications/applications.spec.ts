@@ -118,21 +118,32 @@ describe('Applications', () => {
         expect(screen.queryByText('1.9 ... 1.10')).not.toBeInTheDocument();
       });
 
-      it('only shows the version of matching instances when filtering', async () => {
-        applications.value = [orders(['1.9', '1.10'], '1.9 ... 1.10')];
-        await userEvent.type(screen.getByLabelText('Filter'), '1.10');
+      it('falls back to the first matching instance version when filtering', async () => {
+        applications.value = [orders(['1.9', '1.10', '1.11'], '1.9 ... 1.11')];
+        expect(await screen.findByText('1.9 ... 1.11')).toBeInTheDocument();
 
-        expect(await screen.findByText('1.10')).toBeInTheDocument();
-        expect(screen.queryByText('1.9 ... 1.10')).not.toBeInTheDocument();
+        const filterInput = screen.getByLabelText('Filter');
+        await userEvent.type(filterInput, 'green');
+
+        expect(await screen.findByText('2 instances')).toBeInTheDocument();
+        expect(screen.getByText('1.10')).toBeInTheDocument();
+        expect(screen.queryByText('1.9 ... 1.11')).not.toBeInTheDocument();
+
+        await userEvent.clear(filterInput);
+        await userEvent.type(filterInput, '1.11');
+
+        expect(await screen.findByText('1.11')).toBeInTheDocument();
+        expect(screen.queryByText('1.10')).not.toBeInTheDocument();
+        expect(screen.queryByText('1.9 ... 1.11')).not.toBeInTheDocument();
       });
 
-      it('falls back to a shared instance version if the application has none', async () => {
-        applications.value = [orders(['1.9', '1.9'])];
+      it('falls back to the first instance version if the application has none', async () => {
+        applications.value = [orders(['1.9', '1.10'])];
 
         expect(await screen.findByText('1.9')).toBeInTheDocument();
       });
 
-      it('keeps versions separate when grouping by metadata', async () => {
+      it('uses the first instance version per group when grouping by metadata', async () => {
         applications.value = [orders(['1.9', '1.10'], '1.9 ... 1.10')];
         await userEvent.click(
           await screen.findByTitle('Group same instance by same group name'),
@@ -143,10 +154,9 @@ describe('Applications', () => {
         expect(screen.queryByText('1.9 ... 1.10')).not.toBeInTheDocument();
 
         applications.value = [orders(['1.9', '1.10', '1.11'], '1.9 ... 1.11')];
-        await waitFor(() => {
-          expect(screen.queryByText('1.10')).not.toBeInTheDocument();
-        });
+        expect(await screen.findByText('2 instances')).toBeInTheDocument();
         expect(screen.getByText('1.9')).toBeInTheDocument();
+        expect(screen.getByText('1.10')).toBeInTheDocument();
         expect(screen.queryByText('1.9 ... 1.11')).not.toBeInTheDocument();
       });
     });
