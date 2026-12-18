@@ -47,6 +47,19 @@ class TagsTest {
 	}
 
 	@Test
+	void should_prefer_the_exact_prefix_when_flat_tags_overlap() {
+		Map<String, String> metadata = new LinkedHashMap<>();
+		metadata.put("TAGS.region", "fallback");
+		metadata.put("tags.region", "EU");
+		metadata.put("tags.env", "test");
+		metadata.put("Tags.env", "fallback");
+		metadata.put("TAGS.Team", "ops");
+
+		assertThat(Tags.from(metadata, "tags").getValues()).containsExactly(entry("region", "EU"), entry("env", "test"),
+				entry("Team", "ops"));
+	}
+
+	@Test
 	void should_return_tags_from_nested_map() {
 		Map<String, String> tags = new LinkedHashMap<>();
 		tags.put("env", "test");
