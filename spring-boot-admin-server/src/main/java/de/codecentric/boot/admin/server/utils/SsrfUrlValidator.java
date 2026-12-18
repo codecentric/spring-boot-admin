@@ -20,6 +20,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
+import java.util.Locale;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.http.client.InetAddressFilter;
@@ -130,7 +131,7 @@ public class SsrfUrlValidator {
 		if (scheme == null) {
 			return;
 		}
-		if (!properties.getAllowedSchemes().contains(scheme.toLowerCase())) {
+		if (!properties.getAllowedSchemes().contains(scheme.toLowerCase(Locale.ROOT))) {
 			throw new SsrfProtectionException("URL '" + url + "' uses disallowed scheme '" + scheme
 					+ "'. Allowed schemes: " + properties.getAllowedSchemes()
 					+ ". Configure 'spring.boot.admin.ssrf-protection.allowed-schemes' to adjust.");

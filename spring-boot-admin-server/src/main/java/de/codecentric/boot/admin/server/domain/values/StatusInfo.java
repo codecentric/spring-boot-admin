@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -57,7 +58,7 @@ public final class StatusInfo implements Serializable {
 
 	private StatusInfo(String status, @Nullable Map<String, ?> details) {
 		Assert.hasText(status, "'status' must not be empty.");
-		this.status = status.toUpperCase();
+		this.status = status.toUpperCase(Locale.ROOT);
 		this.details = (details != null) ? new LinkedHashMap<>(details) : Collections.emptyMap();
 	}
 

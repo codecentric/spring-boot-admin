@@ -19,9 +19,12 @@ package de.codecentric.boot.admin.server.domain.values;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -139,6 +142,23 @@ class StatusInfoTest {
 		details.put("b", "y");
 
 		assertThat(StatusInfo.valueOf("UP", details).getDetails()).containsExactlyEntriesOf(details);
+	}
+
+	@Test
+	@ResourceLock(Resources.LOCALE)
+	void should_normalize_status_independently_of_default_locale() {
+		Locale previous = Locale.getDefault();
+		try {
+			Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+
+			StatusInfo statusInfo = StatusInfo.valueOf("offline");
+
+			assertThat(statusInfo.isOffline()).isTrue();
+			assertThat(statusInfo.getStatus()).isEqualTo(STATUS_OFFLINE);
+		}
+		finally {
+			Locale.setDefault(previous);
+		}
 	}
 
 	@Test
