@@ -19,6 +19,7 @@ package de.codecentric.boot.admin.server.cloud.discovery;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -161,7 +162,8 @@ public class InstanceDiscoveryListener {
 
 	protected boolean matchesPattern(String serviceId, Set<String> patterns) {
 		return patterns.stream()
-			.anyMatch((pattern) -> PatternMatchUtils.simpleMatch(pattern.toLowerCase(), serviceId.toLowerCase()));
+			.anyMatch((pattern) -> PatternMatchUtils.simpleMatch(pattern.toLowerCase(Locale.ROOT),
+					serviceId.toLowerCase(Locale.ROOT)));
 	}
 
 	protected boolean shouldRegisterInstanceBasedOnMetadata(ServiceInstance instance) {

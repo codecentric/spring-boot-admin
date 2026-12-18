@@ -20,9 +20,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.springframework.cloud.client.DefaultServiceInstance;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
@@ -116,6 +119,26 @@ class InstanceDiscoveryListenerTest {
 		this.listener.onInstanceRegistered(new InstanceRegisteredEvent<>(new Object(), null));
 
 		StepVerifier.create(this.registry.getInstances()).verifyComplete();
+	}
+
+	@Test
+	@ResourceLock(Resources.LOCALE)
+	void should_not_register_instance_when_serviceId_is_ignored_independently_of_default_locale() {
+		Locale previous = Locale.getDefault();
+		try {
+			Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+			when(this.discovery.getServices()).thenReturn(singletonList("service"));
+			when(this.discovery.getInstances("service"))
+				.thenReturn(singletonList(new DefaultServiceInstance("test-1", "service", "localhost", 80, false)));
+
+			this.listener.setIgnoredServices(singleton("SERVICE"));
+			this.listener.onInstanceRegistered(new InstanceRegisteredEvent<>(new Object(), null));
+
+			StepVerifier.create(this.registry.getInstances()).verifyComplete();
+		}
+		finally {
+			Locale.setDefault(previous);
+		}
 	}
 
 	@Test

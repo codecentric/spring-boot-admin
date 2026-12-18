@@ -17,10 +17,13 @@
 package de.codecentric.boot.admin.server.utils;
 
 import java.net.URI;
+import java.util.Locale;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.http.client.InetAddressFilter;
@@ -132,7 +135,8 @@ class SsrfUrlValidatorTest {
 		@Test
 		void blocks_schemeCaseVariant_upper() {
 			// HTTP:// (uppercase) must still be normalised and blocked when pointing
-			// to a private address — SBA's checkScheme() uses scheme.toLowerCase().
+			// to a private address — SBA's checkScheme() uses
+			// scheme.toLowerCase(Locale.ROOT).
 			assertThatThrownBy(() -> validator.validate("HTTP://127.0.0.1/"))
 				.isInstanceOf(SsrfProtectionException.class);
 		}
@@ -174,6 +178,21 @@ class SsrfUrlValidatorTest {
 		void allows_customScheme_whenConfigured() {
 			properties.getAllowedSchemes().add("ftp");
 			assertThatCode(() -> validator.validate("ftp://public-ftp.example.com/")).doesNotThrowAnyException();
+		}
+
+		@Test
+		@ResourceLock(Resources.LOCALE)
+		void allows_upperCaseScheme_independently_of_default_locale() {
+			Locale previous = Locale.getDefault();
+			try {
+				Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+				properties.getAllowedSchemes().add("sip");
+
+				assertThatCode(() -> validator.validate("SIP://example.com/")).doesNotThrowAnyException();
+			}
+			finally {
+				Locale.setDefault(previous);
+			}
 		}
 
 	}
