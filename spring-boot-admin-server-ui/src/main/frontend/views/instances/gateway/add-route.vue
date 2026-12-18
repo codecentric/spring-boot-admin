@@ -124,7 +124,6 @@
 
 <script>
 import Instance from '@/services/instance';
-import { from } from '@/utils/rxjs';
 
 export default {
   props: {
@@ -136,6 +135,7 @@ export default {
   emits: ['route-added'],
   data: () => ({
     error: null,
+    isSaving: false,
     routeId: null,
     routePredicates: null,
     routeFilters: null,
@@ -145,7 +145,9 @@ export default {
   }),
   computed: {
     isAddingRoutePossible() {
-      return this.routeId && this.routePredicates && this.routeUri;
+      return (
+        !this.isSaving && this.routeId && this.routePredicates && this.routeUri
+      );
     },
   },
   beforeUnmount() {
@@ -155,33 +157,32 @@ export default {
     }
   },
   methods: {
-    addRoute() {
-      const newRoute = {
-        id: this.routeId,
-        predicates: this.routePredicates
-          ? JSON.parse(this.routePredicates)
-          : undefined,
-        filters: this.routeFilters ? JSON.parse(this.routeFilters) : [],
-        uri: this.routeUri,
-        order: this.routeOrder || 0,
-      };
-      from(this.instance.addGatewayRoute(newRoute)).subscribe({
-        complete: () => {
-          this.routeId = null;
-          this.routePredicates = null;
-          this.routeFilters = null;
-          this.routeUri = null;
-          this.routeOrder = null;
-          this.error = null;
-          this.addRouteTimeout = setTimeout(
-            () => this.$emit('route-added'),
-            2500,
-          );
-        },
-        error: (error) => {
-          this.error = error;
-        },
-      });
+    async addRoute() {
+      if (!this.isAddingRoutePossible) return;
+      this.isSaving = true;
+      this.error = null;
+      try {
+        await this.instance.addGatewayRoute({
+          id: this.routeId,
+          predicates: JSON.parse(this.routePredicates),
+          filters: this.routeFilters ? JSON.parse(this.routeFilters) : [],
+          uri: this.routeUri,
+          order: this.routeOrder || 0,
+        });
+        this.routeId = null;
+        this.routePredicates = null;
+        this.routeFilters = null;
+        this.routeUri = null;
+        this.routeOrder = null;
+        this.addRouteTimeout = setTimeout(
+          () => this.$emit('route-added'),
+          2500,
+        );
+      } catch (error) {
+        this.error = error;
+      } finally {
+        this.isSaving = false;
+      }
     },
   },
 };
