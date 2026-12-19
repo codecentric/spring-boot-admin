@@ -134,6 +134,28 @@ class RemindingNotifierTest {
 	}
 
 	@Test
+	void should_drop_reminder_when_repository_status_is_no_longer_reminded() {
+		Notifier notifier = mock(Notifier.class);
+		when(notifier.notify(any())).thenReturn(Mono.empty());
+		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
+		reminder.setReminderPeriod(Duration.ofHours(1));
+		InstanceEvent down = new InstanceStatusChangedEvent(instance1.getId(), 0L, Instant.EPOCH, StatusInfo.ofDown());
+		StepVerifier.create(reminder.notify(down)).verifyComplete();
+
+		when(this.repository.find(instance1.getId()))
+			.thenReturn(Mono.just(instance1.withStatusInfo(StatusInfo.ofUp())));
+		clearInvocations(notifier);
+
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+		verify(notifier, never()).notify(any());
+
+		// reminder was removed, so even a DOWN instance in the repository is not reminded
+		when(this.repository.find(instance1.getId())).thenReturn(Mono.just(instance1));
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+		verify(notifier, never()).notify(any());
+	}
+
+	@Test
 	void should_remind_only_down_events() {
 		TestNotifier notifier = new TestNotifier();
 		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
