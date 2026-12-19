@@ -175,6 +175,18 @@ class InstanceTest {
 	}
 
 	@Test
+	void should_register_with_overlapping_tag_prefixes() {
+		Registration registration = Registration.create("orders", "https://health")
+			.metadata("tags.region", "EU")
+			.metadata("TAGS.region", "fallback")
+			.build();
+
+		Instance instance = Instance.create(InstanceId.of("id")).register(registration);
+
+		assertThat(instance.getTags().getValues()).containsOnly(entry("region", "EU"));
+	}
+
+	@Test
 	void should_extract_tags() {
 		Instance instance = Instance.create(InstanceId.of("id"));
 
