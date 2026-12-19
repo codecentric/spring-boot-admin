@@ -58,6 +58,7 @@ export default class ApplicationStore {
   private _listeners: { [p: string]: Array<ApplicationStoreListener> } = {};
   private _applications: Map<string, Application> = new Map();
   private applications: Application[] = [];
+  private applicationsByInstanceId = new Map<string, Application>();
   private subscription: Subscription = null;
 
   addEventListener(type: string, listener: ApplicationStoreListener) {
@@ -131,6 +132,12 @@ export default class ApplicationStore {
   updateApplications(applications: Application[]) {
     applications.forEach((a) => this.updateApplication(a));
     this.applications = [...this._applications.values()];
+    this.applicationsByInstanceId.clear();
+    for (const application of this.applications) {
+      for (const { id } of application.instances) {
+        this.applicationsByInstanceId.set(id, application);
+      }
+    }
     this._dispatchEvent('changed', this.applications);
   }
 
@@ -159,6 +166,6 @@ export default class ApplicationStore {
   }
 
   findApplicationByInstanceId(instanceId: string) {
-    return findApplicationForInstance(this.applications, instanceId);
+    return this.applicationsByInstanceId.get(instanceId);
   }
 }
