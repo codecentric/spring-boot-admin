@@ -22,19 +22,28 @@ import org.jspecify.annotations.Nullable;
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.convert.DurationStyle;
+import org.springframework.util.StringUtils;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.domain.events.InstanceDeregisteredEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceRegisteredEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceRegistrationUpdatedEvent;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
+import de.codecentric.boot.admin.server.domain.values.Registration;
 
 import static de.codecentric.boot.admin.server.utils.concurrency.ConcurrencyUtils.halfCpus;
 
 public class StatusUpdateTrigger extends AbstractEventHandler<InstanceEvent> {
+
+	/**
+	 * Metadata key to override the global status interval for a single instance.
+	 */
+	public static final String STATUS_INTERVAL_METADATA_KEY = "status-interval";
 
 	private static final Logger log = LoggerFactory.getLogger(StatusUpdateTrigger.class);
 
@@ -42,7 +51,7 @@ public class StatusUpdateTrigger extends AbstractEventHandler<InstanceEvent> {
 
 	private final IntervalCheck intervalCheck;
 
-	private final Publisher<InstanceId> existingInstanceIds;
+	private final Publisher<Instance> existingInstances;
 
 	@Nullable private Disposable startupSubscription;
 
@@ -53,11 +62,19 @@ public class StatusUpdateTrigger extends AbstractEventHandler<InstanceEvent> {
 
 	public StatusUpdateTrigger(StatusUpdater statusUpdater, Publisher<InstanceEvent> publisher, Duration updateInterval,
 			Duration statusLifetime, Duration maxBackoff, Publisher<InstanceId> existingInstanceIds) {
+		// without registrations the existing instances use the global status interval
+		this(statusUpdater, publisher, Flux.from(existingInstanceIds).map(Instance::create), updateInterval,
+				statusLifetime, maxBackoff);
+	}
+
+	public StatusUpdateTrigger(StatusUpdater statusUpdater, Publisher<InstanceEvent> publisher,
+			Publisher<Instance> existingInstances, Duration updateInterval, Duration statusLifetime,
+			Duration maxBackoff) {
 		super(publisher, InstanceEvent.class);
 		this.statusUpdater = statusUpdater;
 		this.intervalCheck = new IntervalCheck("status", this::updateStatus, updateInterval, statusLifetime,
 				maxBackoff);
-		this.existingInstanceIds = existingInstanceIds;
+		this.existingInstances = existingInstances;
 	}
 
 	@Override
@@ -66,28 +83,56 @@ public class StatusUpdateTrigger extends AbstractEventHandler<InstanceEvent> {
 			if (event instanceof InstanceDeregisteredEvent) {
 				this.intervalCheck.stopChecking(event.getInstance());
 			}
-		})
-			.filter((event) -> event instanceof InstanceRegisteredEvent
-					|| event instanceof InstanceRegistrationUpdatedEvent)
-			.flatMap((event) -> this.intervalCheck.checkNow(event.getInstance()));
+		}).flatMap((event) -> {
+			if (event instanceof InstanceRegisteredEvent registered) {
+				return startChecking(event.getInstance(), registered.getRegistration());
+			}
+			if (event instanceof InstanceRegistrationUpdatedEvent updated) {
+				return startChecking(event.getInstance(), updated.getRegistration());
+			}
+			return Mono.empty();
+		});
+	}
+
+	private Mono<Void> startChecking(InstanceId instanceId, @Nullable Registration registration) {
+		this.intervalCheck.setInstanceInterval(instanceId, getStatusInterval(instanceId, registration));
+		return this.intervalCheck.checkNow(instanceId);
+	}
+
+	@Nullable private Duration getStatusInterval(InstanceId instanceId, @Nullable Registration registration) {
+		String value = (registration != null) ? registration.getMetadata().get(STATUS_INTERVAL_METADATA_KEY) : null;
+		if (!StringUtils.hasText(value)) {
+			return null;
+		}
+		try {
+			Duration interval = DurationStyle.detectAndParse(value.trim());
+			if (!interval.isNegative() && !interval.isZero()) {
+				return interval;
+			}
+		}
+		catch (IllegalArgumentException ex) {
+			// handled below
+		}
+		log.warn("Invalid {} '{}' for instance {}, falling back to the global status interval",
+				STATUS_INTERVAL_METADATA_KEY, value, instanceId);
+		return null;
 	}
 
 	protected Mono<Void> updateStatus(InstanceId instanceId) {
-		return this.statusUpdater.timeout(this.intervalCheck.getInterval())
-			.updateStatus(instanceId)
-			.onErrorResume((e) -> {
-				log.warn("Unexpected error while updating status for {}", instanceId, e);
-				return Mono.empty();
-			})
-			.doFinally((s) -> this.intervalCheck.markAsCheckedIfTracked(instanceId));
+		Duration timeout = min(this.intervalCheck.getInterval(), this.intervalCheck.getInterval(instanceId));
+		return this.statusUpdater.timeout(timeout).updateStatus(instanceId).onErrorResume((e) -> {
+			log.warn("Unexpected error while updating status for {}", instanceId, e);
+			return Mono.empty();
+		}).doFinally((s) -> this.intervalCheck.markAsCheckedIfTracked(instanceId));
 	}
 
 	@Override
 	public void start() {
 		super.start();
 		this.intervalCheck.start();
-		this.startupSubscription = Flux.from(this.existingInstanceIds)
-			.flatMap(this.intervalCheck::checkNow, halfCpus())
+		this.startupSubscription = Flux.from(this.existingInstances)
+			.flatMap((instance) -> startChecking(instance.getId(),
+					instance.isRegistered() ? instance.getRegistration() : null), halfCpus())
 			.subscribe(null, (ex) -> log.warn("Unexpected error during startup status update", ex));
 	}
 
@@ -107,6 +152,10 @@ public class StatusUpdateTrigger extends AbstractEventHandler<InstanceEvent> {
 
 	public void setLifetime(Duration statusLifetime) {
 		this.intervalCheck.setMinRetention(statusLifetime);
+	}
+
+	private static Duration min(Duration a, Duration b) {
+		return (a.compareTo(b) <= 0) ? a : b;
 	}
 
 }

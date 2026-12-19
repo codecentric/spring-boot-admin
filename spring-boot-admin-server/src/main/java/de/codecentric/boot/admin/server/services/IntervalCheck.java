@@ -19,6 +19,7 @@ package de.codecentric.boot.admin.server.services;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -43,7 +44,8 @@ import de.codecentric.boot.admin.server.domain.values.InstanceId;
 /**
  * Calls the checkFn for all instances in the given time, but not before the given
  * retention time has passed. The instances which will be checked have to be registered
- * via `markAsChecked`.
+ * via `markAsChecked`. Instances with an interval set via `setInstanceInterval` are
+ * checked on their own schedule instead.
  *
  * @author Johannes Edmeier
  */
@@ -57,6 +59,10 @@ public class IntervalCheck {
 	private final Set<InstanceId> checksInProgress = ConcurrentHashMap.newKeySet();
 
 	private final Function<InstanceId, Mono<Void>> checkFn;
+
+	private final Map<InstanceId, Duration> instanceIntervals = new ConcurrentHashMap<>();
+
+	private final Map<InstanceId, Disposable> instanceSubscriptions = new ConcurrentHashMap<>();
 
 	@Setter
 	private Duration maxBackoff;
@@ -99,6 +105,58 @@ public class IntervalCheck {
 			.flatMap((i) -> this.checkAllInstances(), Math.max(1, Runtime.getRuntime().availableProcessors() / 2))
 			.retryWhen(createRetrySpec())
 			.subscribe(null, (Throwable error) -> log.error("Unexpected error in {}-check", this.name, error));
+		this.instanceIntervals.forEach(this::scheduleInstanceCheck);
+	}
+
+	/**
+	 * Checks the instance every given interval instead of the global interval.
+	 * @param instanceId the instance to check
+	 * @param instanceInterval the interval for this instance or {@code null} to use the
+	 * global interval again
+	 */
+	public void setInstanceInterval(InstanceId instanceId, @Nullable Duration instanceInterval) {
+		Duration previous = (instanceInterval != null) ? this.instanceIntervals.put(instanceId, instanceInterval)
+				: this.instanceIntervals.remove(instanceId);
+		if (Objects.equals(previous, instanceInterval)) {
+			return;
+		}
+		cancelInstanceCheck(instanceId);
+		if (instanceInterval != null && this.scheduler != null) {
+			scheduleInstanceCheck(instanceId, instanceInterval);
+		}
+	}
+
+	/**
+	 * Returns the interval the instance is checked with.
+	 * @param instanceId the instance
+	 * @return the instance interval if set, the global interval otherwise
+	 */
+	public Duration getInterval(InstanceId instanceId) {
+		return this.instanceIntervals.getOrDefault(instanceId, this.interval);
+	}
+
+	private void scheduleInstanceCheck(InstanceId instanceId, Duration instanceInterval) {
+		Disposable subscription = Flux.interval(instanceInterval, Objects.requireNonNull(this.scheduler))
+			.onBackpressureDrop()
+			.doOnSubscribe(
+					(s) -> log.debug("Scheduled {}-check for {} every {}", this.name, instanceId, instanceInterval))
+			.flatMap((i) -> this.checkIfIdle(instanceId).onErrorResume((Throwable error) -> {
+				this.retryConsumer.accept(error);
+				return Mono.empty();
+			}))
+			.subscribe(null, (Throwable error) -> log.error("Unexpected error in {}-check for {}", this.name,
+					instanceId, error));
+		Disposable previous = this.instanceSubscriptions.put(instanceId, subscription);
+		if (previous != null) {
+			previous.dispose();
+		}
+	}
+
+	private void cancelInstanceCheck(InstanceId instanceId) {
+		Disposable subscription = this.instanceSubscriptions.remove(instanceId);
+		if (subscription != null) {
+			subscription.dispose();
+		}
 	}
 
 	private Retry createRetrySpec() {
@@ -119,6 +177,8 @@ public class IntervalCheck {
 
 	void stopChecking(InstanceId instanceId) {
 		this.lastChecked.remove(instanceId);
+		this.instanceIntervals.remove(instanceId);
+		cancelInstanceCheck(instanceId);
 	}
 
 	void markAsCheckedIfTracked(InstanceId instanceId) {
@@ -130,6 +190,7 @@ public class IntervalCheck {
 		log.debug("check {} for all instances", this.name);
 		Instant expiration = Instant.now().minus(this.minRetention);
 		return Flux.fromIterable(this.lastChecked.entrySet())
+			.filter((entry) -> !this.instanceIntervals.containsKey(entry.getKey()))
 			.filter((entry) -> entry.getValue().isBefore(expiration))
 			.map(Map.Entry::getKey)
 			.flatMap(this::checkIfIdle)
@@ -144,6 +205,7 @@ public class IntervalCheck {
 	}
 
 	public void stop() {
+		this.instanceSubscriptions.keySet().forEach(this::cancelInstanceCheck);
 		if (this.subscription != null) {
 			this.subscription.dispose();
 			this.subscription = null;
