@@ -117,6 +117,17 @@ class StatusUpdaterTest {
 	}
 
 	@Test
+	void should_not_mark_a_responding_instance_offline_for_text_details() {
+		String body = "{ \"status\" : \"UP\", \"details\" : \"ready\" }";
+		this.wireMock.stubFor(get("/health").willReturn(okForContentType("application/json", body)));
+
+		StepVerifier.create(this.updater.updateStatus(this.instance.getId())).verifyComplete();
+		StepVerifier.create(this.repository.find(this.instance.getId()))
+			.assertNext((instance) -> assertThat(instance.getStatusInfo().getStatus()).isEqualTo("UP"))
+			.verifyComplete();
+	}
+
+	@Test
 	void should_change_status_to_down() {
 		String body = "{ \"status\" : \"UP\", \"details\" : { \"foo\" : \"bar\" } }";
 		this.wireMock.stubFor(
