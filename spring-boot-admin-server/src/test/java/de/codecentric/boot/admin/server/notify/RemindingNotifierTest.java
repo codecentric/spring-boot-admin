@@ -345,6 +345,41 @@ class RemindingNotifierTest {
 	}
 
 	@Test
+	void should_keep_a_new_outage_when_an_earlier_recovery_finishes_late() {
+		Notifier notifier = mock(Notifier.class);
+		TestPublisher<Void> pending = TestPublisher.create();
+		InstanceEvent down = new InstanceStatusChangedEvent(instance1.getId(), 1L, Instant.EPOCH, StatusInfo.ofDown());
+		when(notifier.notify(appUp)).thenReturn(pending.mono());
+		when(notifier.notify(down)).thenReturn(Mono.empty());
+		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
+
+		reminder.notify(appUp).subscribe();
+		StepVerifier.create(reminder.notify(down)).verifyComplete();
+		pending.complete();
+		clearInvocations(notifier);
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+		verify(notifier).notify(down);
+	}
+
+	@Test
+	void should_keep_a_pending_outage_when_endpoints_are_updated() {
+		Notifier notifier = mock(Notifier.class);
+		TestPublisher<Void> pending = TestPublisher.create();
+		InstanceEvent down = new InstanceStatusChangedEvent(instance1.getId(), 1L, Instant.EPOCH, StatusInfo.ofDown());
+		InstanceEvent endpoints = new InstanceEndpointsDetectedEvent(instance1.getId(), 2L, Endpoints.empty());
+		when(notifier.notify(down)).thenReturn(pending.mono(), Mono.empty());
+		when(notifier.notify(endpoints)).thenReturn(Mono.empty());
+		RemindingNotifier reminder = new RemindingNotifier(notifier, this.repository);
+
+		reminder.notify(down).subscribe();
+		StepVerifier.create(reminder.notify(endpoints)).verifyComplete();
+		pending.complete();
+		clearInvocations(notifier);
+		StepVerifier.create(reminder.sendReminders()).verifyComplete();
+		verify(notifier).notify(down);
+	}
+
+	@Test
 	void should_not_restart_reminder_when_a_late_down_delivery_completes_after_recovery() {
 		Notifier notifier = mock(Notifier.class);
 		TestPublisher<Void> pending = TestPublisher.create();
