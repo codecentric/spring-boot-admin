@@ -36,6 +36,8 @@ public class HazelcastEventStore extends ConcurrentMapEventStore {
 
 	private static final Logger log = LoggerFactory.getLogger(HazelcastEventStore.class);
 
+	private final IMap<InstanceId, List<InstanceEvent>> eventLog;
+
 	public HazelcastEventStore(IMap<InstanceId, List<InstanceEvent>> eventLogs) {
 		this(DEFAULT_MAX_LOG_SIZE_PER_AGGREGATE, eventLogs, false);
 	}
@@ -51,6 +53,7 @@ public class HazelcastEventStore extends ConcurrentMapEventStore {
 	public HazelcastEventStore(int maxLogSizePerAggregate, IMap<InstanceId, List<InstanceEvent>> eventLog,
 			boolean pruneInfoUpdatedEvents) {
 		super(maxLogSizePerAggregate, eventLog, pruneInfoUpdatedEvents);
+		this.eventLog = eventLog;
 
 		eventLog.addEntryListener(new EntryAdapter<InstanceId, List<InstanceEvent>>() {
 			@Override
@@ -73,6 +76,29 @@ public class HazelcastEventStore extends ConcurrentMapEventStore {
 				HazelcastEventStore.this.publish(newEvents);
 			}
 		}, true);
+	}
+
+	@Override
+	protected boolean replaceEvents(InstanceId id, List<InstanceEvent> oldEvents, List<InstanceEvent> newEvents) {
+		if (super.replaceEvents(id, oldEvents, newEvents)) {
+			return true;
+		}
+
+		// A binary map can reject an unchanged history if the event details serialize
+		// differently after a round trip. Check the version under the key lock instead.
+		this.eventLog.lock(id);
+		try {
+			List<InstanceEvent> current = this.eventLog.get(id);
+			if (current == null || getLastVersion(current) != getLastVersion(oldEvents)) {
+				return false;
+			}
+			// put preserves the old value needed by the entry listener.
+			this.eventLog.put(id, newEvents);
+			return true;
+		}
+		finally {
+			this.eventLog.unlock(id);
+		}
 	}
 
 }

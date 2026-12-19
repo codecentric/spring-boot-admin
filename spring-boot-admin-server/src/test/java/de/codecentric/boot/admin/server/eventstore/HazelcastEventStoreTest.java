@@ -18,6 +18,7 @@ package de.codecentric.boot.admin.server.eventstore;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import com.hazelcast.config.Config;
 import com.hazelcast.core.Hazelcast;
@@ -28,17 +29,20 @@ import reactor.test.StepVerifier;
 
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.events.InstanceRegisteredEvent;
+import de.codecentric.boot.admin.server.domain.events.InstanceStatusChangedEvent;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.domain.values.Registration;
+import de.codecentric.boot.admin.server.domain.values.StatusInfo;
 
 import static java.util.Collections.singletonList;
+import static org.assertj.core.api.Assertions.assertThat;
 
 public class HazelcastEventStoreTest extends AbstractEventStoreTest {
 
 	HazelcastInstance hazelcast;
 
 	@Override
-	protected InstanceEventStore createStore(int maxLogSizePerAggregate, boolean pruneInfoUpdatedEvents) {
+	protected HazelcastEventStore createStore(int maxLogSizePerAggregate, boolean pruneInfoUpdatedEvents) {
 		Config config = new Config();
 		config.getNetworkConfig().getJoin().getMulticastConfig().setEnabled(false);
 		config.getNetworkConfig().getJoin().getAutoDetectionConfig().setEnabled(false);
@@ -52,6 +56,40 @@ public class HazelcastEventStoreTest extends AbstractEventStoreTest {
 		if (this.hazelcast != null) {
 			this.hazelcast.shutdown();
 		}
+	}
+
+	@Test
+	void should_append_after_a_health_report_with_details() {
+		HazelcastEventStore store = createStore(100, false);
+		InstanceId id = InstanceId.of("orders");
+		Registration registration = Registration.create("orders", "https://health").build();
+		InstanceEvent registered = new InstanceRegisteredEvent(id, 0L, registration);
+		StatusInfo status = StatusInfo.ofDown(Map.of("error", "unavailable"));
+		InstanceEvent down = new InstanceStatusChangedEvent(id, 1L, status);
+		InstanceEvent up = new InstanceStatusChangedEvent(id, 2L, StatusInfo.ofUp());
+		StepVerifier.create(store)
+			.then(() -> StepVerifier.create(store.append(List.of(registered, down))).verifyComplete())
+			.expectNext(registered, down)
+			// Test one attempt to avoid hanging in append's retry loop on regression.
+			.then(() -> assertThat(store.doAppend(List.of(up))).isTrue())
+			.expectNext(up)
+			.thenCancel()
+			.verify(Duration.ofSeconds(10));
+		StepVerifier.create(store.find(id)).expectNext(registered, down, up).verifyComplete();
+	}
+
+	@Test
+	void should_not_overwrite_an_update_from_another_writer() {
+		HazelcastEventStore store = createStore(100, false);
+		InstanceId id = InstanceId.of("orders");
+		Registration registration = Registration.create("orders", "https://health").build();
+		InstanceEvent registered = new InstanceRegisteredEvent(id, 0L, registration);
+		InstanceEvent down = new InstanceStatusChangedEvent(id, 1L, StatusInfo.ofDown());
+		InstanceEvent up = new InstanceStatusChangedEvent(id, 1L, StatusInfo.ofUp());
+		StepVerifier.create(store.append(List.of(registered, down))).verifyComplete();
+
+		assertThat(store.replaceEvents(id, List.of(registered), List.of(registered, up))).isFalse();
+		StepVerifier.create(store.find(id)).expectNext(registered, down).verifyComplete();
 	}
 
 	@Test
