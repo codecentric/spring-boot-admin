@@ -24,7 +24,10 @@
         </th>
       </tr>
     </thead>
-    <template v-for="thread in threadTimelines" :key="thread.threadId">
+    <template
+      v-for="thread in threadTimelines"
+      :key="`${thread.threadId}-${thread.timeline[0].start}`"
+    >
       <tbody>
         <tr>
           <td class="threads__thread-name">
@@ -36,7 +39,10 @@
           </td>
         </tr>
         <tr
-          v-if="showDetails[thread.threadId]"
+          v-if="
+            showDetails[thread.threadId] &&
+            getThreadDetails(thread, showDetails[thread.threadId])
+          "
           :key="`${thread.threadId}-detail`"
         >
           <td colspan="2">
@@ -95,7 +101,7 @@ export default {
   },
   methods: {
     getThreadDetails(thread, start) {
-      return thread.timeline.find((entry) => entry.start === start).details;
+      return thread.timeline.find((entry) => entry.start === start)?.details;
     },
     getTimeExtent(timelines) {
       return timelines
