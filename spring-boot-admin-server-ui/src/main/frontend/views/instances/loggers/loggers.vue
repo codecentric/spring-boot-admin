@@ -185,6 +185,7 @@ const emit = defineEmits<{
   ): void;
 }>();
 
+let latestRequest = 0;
 const hasLoaded = ref(false);
 const error = ref(null);
 const failedInstances = ref(0);
@@ -214,6 +215,8 @@ watch(
   () => loggersService,
   () => {
     if (loggersService) {
+      hasLoaded.value = false;
+      loggersStatus.value = {};
       fetchLoggers();
     }
   },
@@ -221,12 +224,17 @@ watch(
 );
 
 function configureLogger(logger, level) {
-  from(loggersService.configureLogger(logger.name, level))
+  const service = loggersService;
+  from(service.configureLogger(logger.name, level))
     .pipe(
-      listen(
-        (status) => (loggersStatus.value[logger.name] = { level, status }),
-      ),
-      finalize(() => fetchLoggers()),
+      listen((status) => {
+        if (service === loggersService) {
+          loggersStatus.value[logger.name] = { level, status };
+        }
+      }),
+      finalize(() => {
+        if (service === loggersService) fetchLoggers();
+      }),
     )
     .subscribe({
       error: (error) =>
@@ -235,13 +243,16 @@ function configureLogger(logger, level) {
 }
 
 async function fetchLoggers() {
+  const request = ++latestRequest;
   error.value = null;
   failedInstances.value = 0;
   try {
-    let { errors, ...rest } = await loggersService.fetchLoggers();
+    const { errors, ...rest } = await loggersService.fetchLoggers();
+    if (request !== latestRequest) return;
     loggerConfig.value = Object.freeze(rest);
     failedInstances.value = errors.length;
   } catch (e) {
+    if (request !== latestRequest) return;
     console.warn('Fetching loggers failed:', e);
     error.value = e;
   }
