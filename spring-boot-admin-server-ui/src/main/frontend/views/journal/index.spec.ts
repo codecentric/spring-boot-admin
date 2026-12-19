@@ -179,47 +179,70 @@ describe('Journal View', () => {
       vi.restoreAllMocks();
     });
 
-    it('reconnects and loads the events that were missed meanwhile', async () => {
-      let history = [registered('BEFORE OUTAGE', 1)];
-      server.use(
-        http.get('**/instances/events', () => HttpResponse.json(history)),
-      );
+    it.each([true, false])(
+      'recovers missed events with auto-update set to %s',
+      async (autoUpdate) => {
+        let history = [registered('BEFORE OUTAGE', 1)];
+        server.use(
+          http.get('**/instances/events', () => HttpResponse.json(history)),
+        );
 
-      const connections: Array<(event: unknown) => void> = [];
-      let failing: (error: Error) => void = () => {};
-      vi.spyOn(Instance, 'getEventStream').mockImplementation(
-        () =>
-          new Observable((observer) => {
-            failing = (error) => observer.error(error);
-            connections.push((event) => observer.next({ data: event }));
-          }) as any,
-      );
+        const connections: Array<(event: unknown) => void> = [];
+        let failing: (error: Error) => void = () => {};
+        vi.spyOn(Instance, 'getEventStream').mockImplementation(
+          () =>
+            new Observable((observer) => {
+              failing = (error) => observer.error(error);
+              connections.push((event) => observer.next({ data: event }));
+            }) as any,
+        );
 
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      render(JournalView, {
-        global: {
-          stubs: {
-            JournalTable: {
-              props: ['events'],
-              template:
-                '<ul><li v-for="event in events" :key="event.key">{{event.version}}</li></ul>',
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        render(JournalView, {
+          global: {
+            stubs: {
+              JournalTable: {
+                props: ['events'],
+                template:
+                  '<ul><li v-for="event in events" :key="event.key">{{event.version}}</li></ul>',
+              },
             },
           },
-        },
-      });
-      await screen.findByText('1');
-      expect(connections).toHaveLength(1);
+        });
+        await screen.findByText('1');
+        expect(connections).toHaveLength(1);
 
-      history = [registered('BEFORE OUTAGE', 1), registered('MISSED', 2)];
-      failing(new Error('No activity within 30000 milliseconds.'));
-      await vi.advanceTimersByTimeAsync(5000);
+        const toggle = screen.getByRole('button');
+        if (!autoUpdate) {
+          await fireEvent.click(toggle);
+        }
+        const live = {
+          ...registered('LIVE', 2),
+          timestamp: new Date('2023-01-01T10:01:00Z'),
+        };
+        connections[0](live);
+        const missed = {
+          ...registered('MISSED', 3),
+          timestamp: new Date('2023-01-01T10:02:00Z'),
+        };
+        history = [registered('BEFORE OUTAGE', 1), live, missed];
+        failing(new Error('No activity within 30000 milliseconds.'));
+        await vi.advanceTimersByTimeAsync(5000);
 
-      await vi.waitFor(() => expect(connections).toHaveLength(2));
-      await screen.findByText('2');
+        await vi.waitFor(() => expect(connections).toHaveLength(2));
+        const versions = () =>
+          screen.getAllByRole('listitem').map((row) => row.textContent);
+        if (!autoUpdate) {
+          expect(versions()).toEqual(['1']);
+          await fireEvent.click(toggle);
+        }
+        await waitFor(() => expect(versions()).toEqual(['3', '2', '1']));
 
-      connections[1](registered('AFTER RECONNECT', 3));
-      await screen.findByText('3');
-    });
+        connections[1](missed);
+        connections[1](registered('AFTER RECONNECT', 4));
+        await waitFor(() => expect(versions()).toEqual(['4', '3', '2', '1']));
+      },
+    );
 
     it('keeps trying while the server is not reachable', async () => {
       server.use(http.get('**/instances/events', () => HttpResponse.json([])));

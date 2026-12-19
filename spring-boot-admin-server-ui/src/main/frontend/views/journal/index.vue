@@ -67,6 +67,7 @@ import JournalTable from '@/views/journal/JournalTable.vue';
 import { deduplicateInstanceEvents } from '@/views/journal/deduplicate-events';
 
 const RECONNECT_DELAY = 5000;
+const newestFirst = (a, b) => b.timestamp - a.timestamp;
 
 export default {
   components: { JournalTable, SbaAlert },
@@ -118,7 +119,8 @@ export default {
   },
   watch: {
     autoUpdate: function (value) {
-      if (value) {
+      if (value && this.listOffset > 0) {
+        this.events = Object.freeze([...this.events].sort(newestFirst));
         this.listOffset = 0;
       }
     },
@@ -130,19 +132,23 @@ export default {
     getName(instanceId) {
       return this.instanceNames[instanceId] || '?';
     },
-    async loadEvents() {
+    async loadEvents({ reconnect = false } = {}) {
       try {
         const response = await Instance.fetchEvents();
         const history = response.data.map((event) => new InstanceEvent(event));
         const merged = deduplicateInstanceEvents([...this.events, ...history]);
-        // Keep arrivals hidden by the pause button ahead of the visible history.
-        const visible = merged
-          .slice(this.listOffset)
-          .sort((a, b) => b.timestamp - a.timestamp);
-        this.events = Object.freeze([
-          ...merged.slice(0, this.listOffset),
-          ...visible,
-        ]);
+        if (reconnect && !this.autoUpdate) {
+          // History appends only events we missed. Queue them with the paused stream.
+          const missed = merged.slice(this.events.length);
+          this.listOffset += missed.length;
+          this.events = Object.freeze([...missed, ...this.events]);
+        } else {
+          const visible = merged.slice(this.listOffset).sort(newestFirst);
+          this.events = Object.freeze([
+            ...merged.slice(0, this.listOffset),
+            ...visible,
+          ]);
+        }
         this.seenEventKeys = new Set(merged.map((event) => event.key));
         this.error = null;
       } catch (error) {
@@ -160,7 +166,7 @@ export default {
               console.warn('Listening for events failed:', error);
               this.error = this.t('journal.error.generic');
               return timer(RECONNECT_DELAY).pipe(
-                concatMap(() => this.loadEvents()),
+                concatMap(() => this.loadEvents({ reconnect: true })),
               );
             },
           }),
