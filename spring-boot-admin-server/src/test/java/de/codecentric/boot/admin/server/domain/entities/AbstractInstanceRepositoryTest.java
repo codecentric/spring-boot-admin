@@ -16,10 +16,12 @@
 
 package de.codecentric.boot.admin.server.domain.entities;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
 import org.opentest4j.AssertionFailedError;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
@@ -71,6 +73,19 @@ public abstract class AbstractInstanceRepositoryTest {
 		StepVerifier.create(this.repository.findAll().collectList())
 			.assertNext((v) -> assertThat(v).containsExactlyInAnyOrder(this.instance1, this.instance2, this.instance3))
 			.verifyComplete();
+	}
+
+	@Test
+	public void should_list_all_instances_when_the_history_has_many_distinct_ids() {
+		int count = 1024;
+		Flux<Instance> saved = Flux.range(0, count)
+			.map((i) -> Instance.create(InstanceId.of("app-" + i)).register(this.instance1.getRegistration()))
+			.concatMap(this.repository::save);
+
+		StepVerifier.create(saved.thenMany(Flux.defer(this.repository::findAll)).map(Instance::getId).distinct())
+			.expectNextCount(count)
+			.expectComplete()
+			.verify(Duration.ofSeconds(5));
 	}
 
 	@Test
