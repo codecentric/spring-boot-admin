@@ -51,7 +51,7 @@ public class RegistrationApplicationListener implements InitializingBean, Dispos
 
 	private Duration registerPeriod = Duration.ofSeconds(10);
 
-	@Nullable private volatile ScheduledFuture<?> scheduledTask;
+	@Nullable private ScheduledFuture<?> scheduledTask;
 
 	public RegistrationApplicationListener(ApplicationRegistrator registrator) {
 		this(registrator, registrationTaskScheduler());
@@ -91,7 +91,7 @@ public class RegistrationApplicationListener implements InitializingBean, Dispos
 		}
 	}
 
-	public void startRegisterTask() {
+	public synchronized void startRegisterTask() {
 		if (scheduledTask != null && !scheduledTask.isDone()) {
 			return;
 		}
@@ -100,7 +100,7 @@ public class RegistrationApplicationListener implements InitializingBean, Dispos
 		LOGGER.debug("Scheduled registration task for every {}ms", registerPeriod.toMillis());
 	}
 
-	public void stopRegisterTask() {
+	public synchronized void stopRegisterTask() {
 		if (scheduledTask != null && !scheduledTask.isDone()) {
 			scheduledTask.cancel(true);
 			LOGGER.debug("Canceled registration task");
