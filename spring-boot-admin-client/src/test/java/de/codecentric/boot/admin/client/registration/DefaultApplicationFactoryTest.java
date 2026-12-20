@@ -167,6 +167,21 @@ class DefaultApplicationFactoryTest {
 	}
 
 	@Test
+	void should_bracket_ipv6_addresses_in_registration_urls() throws UnknownHostException {
+		instanceProperties.setPreferIp(true);
+		server.setAddress(InetAddress.getByName("2001:db8::1"));
+		management.setAddress(InetAddress.getByName("2001:db8::2"));
+		when(pathMappedEndpoints.getPath(EndpointId.of("health"))).thenReturn("/actuator/health");
+		publishApplicationReadyEvent(factory, 8080, 8081);
+
+		Application app = factory.createApplication();
+
+		assertThat(app.getServiceUrl()).isEqualTo("http://[2001:db8:0:0:0:0:0:1]:8080/");
+		assertThat(app.getManagementUrl()).isEqualTo("http://[2001:db8:0:0:0:0:0:2]:8081/actuator");
+		assertThat(app.getHealthUrl()).isEqualTo("http://[2001:db8:0:0:0:0:0:2]:8081/actuator/health");
+	}
+
+	@Test
 	void test_all_custom() {
 		instanceProperties.setHealthUrl("http://health");
 		instanceProperties.setManagementUrl("http://management");
