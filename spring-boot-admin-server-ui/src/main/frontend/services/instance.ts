@@ -15,14 +15,14 @@
  */
 import { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 import saveAs from 'file-saver';
-import { Observable, from, switchMap } from 'rxjs';
+import { map } from 'rxjs';
 
 import axios, {
   addLanguageHeaderInterceptor,
   redirectOn401,
   registerErrorToastInterceptor,
 } from '../utils/axios';
-import loadEventSource from '../utils/eventsource';
+import { eventStream } from '../utils/eventsource';
 import logtail, { getLogfileWindowMetadata } from '../utils/logtail';
 import uri from '../utils/uri';
 
@@ -95,22 +95,8 @@ class Instance {
   }
 
   static getEventStream() {
-    return from(loadEventSource()).pipe(
-      switchMap(
-        (openEventSource) =>
-          new Observable((observer) => {
-            const eventSource = openEventSource('instances/events');
-            eventSource.onmessage = (message) =>
-              observer.next({
-                ...message,
-                data: JSON.parse(message.data),
-              });
-            eventSource.onerror = (err) => observer.error(err);
-            return () => {
-              eventSource.close();
-            };
-          }),
-      ),
+    return eventStream('instances/events').pipe(
+      map((message) => ({ ...message, data: JSON.parse(message.data) })),
     );
   }
 

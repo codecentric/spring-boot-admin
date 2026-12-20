@@ -15,13 +15,13 @@
  */
 import { AxiosInstance, AxiosResponse } from 'axios';
 import { sortBy } from 'lodash-es';
-import { Observable, from, switchMap } from 'rxjs';
+import { map } from 'rxjs';
 
 import axios, {
   addLanguageHeaderInterceptor,
   redirectOn401,
 } from '../utils/axios';
-import loadEventSource from '../utils/eventsource';
+import { eventStream } from '../utils/eventsource';
 import uri from '../utils/uri';
 import Instance, { DOWN_STATES, UP_STATES } from './instance';
 
@@ -156,22 +156,12 @@ class Application {
     });
   }
 
-  static getStream(): Observable<ApplicationStream | unknown> {
-    return from(loadEventSource()).pipe(
-      switchMap(
-        (openEventSource) =>
-          new Observable((observer) => {
-            const eventSource = openEventSource('applications');
-            eventSource.onmessage = (message) =>
-              observer.next({
-                ...message,
-                data: Application._transformResponse(message.data),
-              } as ApplicationStream);
-
-            eventSource.onerror = (err) => observer.error(err);
-            return () => eventSource.close();
-          }),
-      ),
+  static getStream() {
+    return eventStream('applications').pipe(
+      map((message) => ({
+        ...message,
+        data: Application._transformResponse(message.data),
+      })),
     );
   }
 
