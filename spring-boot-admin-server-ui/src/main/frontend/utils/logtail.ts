@@ -185,7 +185,8 @@ export default (getFn, interval, initialSize = DEFAULT_LOGFILE_CHUNK_SIZE) => {
       let addendumWindowStart = windowStart + overlap;
       let addendumWindowEnd = windowEnd;
       if (response.status === 206 || response.status === 200) {
-        if (totalBytes > size) {
+        // A partial response can end before the advertised file size.
+        if (windowEnd > lastCompleteByte) {
           const trimmed = TrimtoCompleteLines(
             addendum,
             addendumWindowStart,
