@@ -22,9 +22,10 @@ import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
+import lombok.Getter;
+import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.util.Assert;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
@@ -46,9 +47,8 @@ import de.codecentric.boot.admin.server.domain.values.InstanceId;
  *
  * @author Johannes Edmeier
  */
+@Slf4j
 public class RemindingNotifier extends AbstractEventNotifier {
-
-	private static final Logger log = LoggerFactory.getLogger(RemindingNotifier.class);
 
 	private final ConcurrentHashMap<InstanceId, Reminder> reminders = new ConcurrentHashMap<>();
 
@@ -56,8 +56,11 @@ public class RemindingNotifier extends AbstractEventNotifier {
 
 	private final Notifier delegate;
 
+	private final InstanceRepository repository;
+
 	private Duration checkReminderInterval = Duration.ofSeconds(10);
 
+	@Setter
 	private Duration reminderPeriod = Duration.ofMinutes(10);
 
 	private String[] reminderStatuses = { "DOWN", "OFFLINE" };
@@ -70,6 +73,7 @@ public class RemindingNotifier extends AbstractEventNotifier {
 		super(repository);
 		Assert.notNull(delegate, "'delegate' must not be null!");
 		this.delegate = delegate;
+		this.repository = repository;
 	}
 
 	@Override
@@ -125,7 +129,14 @@ public class RemindingNotifier extends AbstractEventNotifier {
 			if (!reminder.startIfDue(now, this.reminderPeriod)) {
 				return Mono.empty();
 			}
-			return Mono.defer(() -> this.delegate.notify(reminder.getEvent()))
+			InstanceId id = reminder.getEvent().getInstance();
+			// In a cluster this node may miss events for instances it no longer owns; the
+			// repository is shared, so it tells whether the reminder is still valid.
+			return Mono.defer(() -> this.repository.find(id))
+				.filter((instance) -> instance.isRegistered()
+						&& Arrays.binarySearch(this.reminderStatuses, instance.getStatusInfo().getStatus()) >= 0)
+				.switchIfEmpty(Mono.<Instance>fromRunnable(() -> this.reminders.remove(id, reminder)))
+				.flatMap((instance) -> this.delegate.notify(reminder.getEvent()))
 				.doFinally(reminder::finishDelivery)
 				.onErrorResume((error) -> {
 					log.warn("Failed to send reminder for instance {}", reminder.getEvent().getInstance(), error);
@@ -156,10 +167,6 @@ public class RemindingNotifier extends AbstractEventNotifier {
 		return false;
 	}
 
-	public void setReminderPeriod(Duration reminderPeriod) {
-		this.reminderPeriod = reminderPeriod;
-	}
-
 	public void setReminderStatuses(String[] reminderStatuses) {
 		String[] copy = Arrays.copyOf(reminderStatuses, reminderStatuses.length);
 		Arrays.sort(copy);
@@ -186,8 +193,11 @@ public class RemindingNotifier extends AbstractEventNotifier {
 
 	protected static final class Reminder {
 
+		@Getter
 		private volatile InstanceEvent event;
 
+		@Setter
+		@Getter
 		private volatile Instant lastNotification;
 
 		private boolean delivering;
@@ -210,18 +220,6 @@ public class RemindingNotifier extends AbstractEventNotifier {
 				this.lastNotification = Instant.now();
 			}
 			this.delivering = false;
-		}
-
-		public Instant getLastNotification() {
-			return this.lastNotification;
-		}
-
-		public void setLastNotification(Instant lastNotification) {
-			this.lastNotification = lastNotification;
-		}
-
-		public InstanceEvent getEvent() {
-			return this.event;
 		}
 
 	}

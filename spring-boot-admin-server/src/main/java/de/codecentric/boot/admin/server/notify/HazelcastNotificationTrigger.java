@@ -17,6 +17,7 @@
 package de.codecentric.boot.admin.server.notify;
 
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Predicate;
 
 import org.reactivestreams.Publisher;
 import org.slf4j.Logger;
@@ -32,14 +33,34 @@ public class HazelcastNotificationTrigger extends NotificationTrigger {
 
 	private final ConcurrentMap<InstanceId, Long> sentNotifications;
 
+	private final Predicate<InstanceId> isResponsible;
+
 	public HazelcastNotificationTrigger(Notifier notifier, Publisher<InstanceEvent> events,
 			ConcurrentMap<InstanceId, Long> sentNotifications) {
+		this(notifier, events, sentNotifications, (id) -> true);
+	}
+
+	/**
+	 * Creates a trigger that only sends notifications for instances this node is
+	 * responsible for.
+	 * @param notifier the notifier to trigger
+	 * @param events the instance events
+	 * @param sentNotifications the cluster-wide map of the last notified event versions
+	 * @param isResponsible decides whether this node sends notifications for an instance
+	 */
+	public HazelcastNotificationTrigger(Notifier notifier, Publisher<InstanceEvent> events,
+			ConcurrentMap<InstanceId, Long> sentNotifications, Predicate<InstanceId> isResponsible) {
 		super(notifier, events);
 		this.sentNotifications = sentNotifications;
+		this.isResponsible = isResponsible;
 	}
 
 	@Override
 	protected Mono<Void> sendNotifications(InstanceEvent event) {
+		if (!this.isResponsible.test(event.getInstance())) {
+			log.debug("Not responsible for instance, not triggering notifiers for {}", event);
+			return Mono.empty();
+		}
 		while (true) {
 			Long lastSentEvent = this.sentNotifications.getOrDefault(event.getInstance(), -1L);
 			if (lastSentEvent >= event.getVersion()) {
