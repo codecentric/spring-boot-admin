@@ -554,22 +554,6 @@
                     </snapshots>
                     <url>https://repo.spring.io/milestone</url>
                 </repository>
-                <repository>
-                    <id>spring-snapshot</id>
-                    <snapshots>
-                        <enabled>true</enabled>
-                    </snapshots>
-                    <url>https://repo.spring.io/snapshot</url>
-                </repository>
-                <!-- Required for Eureka RC -->
-                <repository>
-                    <id>netflix-candidates</id>
-                    <name>Netflix Candidates</name>
-                    <url>https://artifactory-oss.prod.netflix.net/artifactory/maven-oss-candidates</url>
-                    <snapshots>
-                        <enabled>false</enabled>
-                    </snapshots>
-                </repository>
             </repositories>
             <pluginRepositories>
                 <pluginRepository>
@@ -578,13 +562,6 @@
                         <enabled>false</enabled>
                     </snapshots>
                     <url>https://repo.spring.io/milestone</url>
-                </pluginRepository>
-                <pluginRepository>
-                    <id>spring-snapshot</id>
-                    <snapshots>
-                        <enabled>true</enabled>
-                    </snapshots>
-                    <url>https://repo.spring.io/snapshot</url>
                 </pluginRepository>
             </pluginRepositories>
         </profile>
