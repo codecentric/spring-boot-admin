@@ -134,6 +134,19 @@ class StatusInfoTest {
 		assertThat(StatusInfo.from(map)).isEqualTo(StatusInfo.ofUp(details));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "components", "details" })
+	void should_keep_the_reported_status_when_details_are_not_an_object(String key) {
+		assertThat(StatusInfo.from(Map.of("status", "DOWN", key, "maintenance"))).isEqualTo(StatusInfo.ofDown());
+	}
+
+	@Test
+	void should_use_components_when_details_are_not_an_object() {
+		Map<String, Object> components = singletonMap("db", singletonMap("status", "UP"));
+		assertThat(StatusInfo.from(Map.of("status", "UP", "details", "ready", "components", components)))
+			.isEqualTo(StatusInfo.ofUp(components));
+	}
+
 	@Test
 	void should_preserve_details_order() {
 		Map<String, Object> details = new LinkedHashMap<>();
