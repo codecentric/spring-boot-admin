@@ -47,9 +47,9 @@
         <maven.site.skip>true</maven.site.skip>
 
         <!-- used dependencies versions -->
-        <spring-boot.version>4.2.0</spring-boot.version>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
 
         <jolokia-support-springboot.version>2.7.0</jolokia-support-springboot.version>
 
