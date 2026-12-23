@@ -48,7 +48,7 @@ public class RestClientRegistrationClient implements RegistrationClient {
 
 	@Override
 	public void deregister(String adminUrl, String id) {
-		this.restClient.delete().uri(adminUrl + '/' + id).retrieve().toBodilessEntity();
+		this.restClient.delete().uri(adminUrl + "/{id}", id).retrieve().toBodilessEntity();
 	}
 
 	protected void setRequestHeaders(HttpHeaders headers) {
