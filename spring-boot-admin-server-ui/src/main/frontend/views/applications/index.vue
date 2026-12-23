@@ -373,9 +373,11 @@ const grouped = computed(() => {
 const refreshApplications = async () => {
   try {
     await Application.refreshApplications();
+    await applicationStore.reload();
     notificationCenter.success(t('applications.refreshed'));
   } catch (error) {
     console.error(error);
+    notificationCenter.error(t('applications.server_connection_failed'));
   }
 };
 
