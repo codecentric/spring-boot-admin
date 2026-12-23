@@ -36,7 +36,7 @@ public class ChainingStrategy implements EndpointDetectionStrategy {
 	public Mono<Endpoints> detectEndpoints(Instance instance) {
 		Mono<Endpoints> result = Mono.empty();
 		for (EndpointDetectionStrategy delegate : delegates) {
-			result = result.switchIfEmpty(delegate.detectEndpoints(instance));
+			result = result.switchIfEmpty(Mono.defer(() -> delegate.detectEndpoints(instance)));
 		}
 		return result.switchIfEmpty(Mono.just(Endpoints.empty()));
 	}
