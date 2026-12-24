@@ -60,7 +60,9 @@ public class EventsourcingInstanceRepository implements InstanceRepository {
 	public Flux<Instance> findAll() {
 		return this.eventStore.findAll()
 			.groupBy(InstanceEvent::getInstance)
-			.flatMap((f) -> f.sort(byVersion).reduce(Instance.create(f.key()), Instance::apply));
+			// Each sort waits for the event history to complete, so all groups must be
+			// drained.
+			.flatMap((f) -> f.sort(byVersion).reduce(Instance.create(f.key()), Instance::apply), Integer.MAX_VALUE);
 	}
 
 	@Override
