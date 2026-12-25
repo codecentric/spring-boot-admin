@@ -10,9 +10,9 @@
         "successful_requests": "Requisições sucedidas",
         "total_requests": "total de requisições"
       },
-      "content_type_response": "Response Content-Type",
-      "content_type_request": "Request Content-Type",
-      "length_request": "Request Length",
+      "content_type_response": "Content-Type da Resposta",
+      "content_type_request": "Content-Type da Requisição",
+      "length_request": "Tamanho da Requisição",
       "fetching_failed": "Falha na busca de traces.",
       "limit": "limite",
       "filter": {
@@ -26,7 +26,7 @@
       "no_traces_found": "Nenhum trace encontrado.",
       "status": "Status",
       "time": "Tempo",
-      "timestamp": "Timestamp",
+      "timestamp": "Data/Hora",
       "uri": "Caminho"
     }
   }

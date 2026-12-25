@@ -1,0 +1,13 @@
+{
+  "instances": {
+    "sbom": {
+      "label": "Árvores de dependências",
+      "legend": {
+        "title": "Legenda",
+        "node": "Dependência sem outras dependências",
+        "node_with_children": "Dependência com outras dependências",
+        "cycle": "Referência cíclica (já exibida neste caminho)"
+      }
+    }
+  }
+}

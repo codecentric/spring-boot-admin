@@ -1,0 +1,13 @@
+{
+  "instances": {
+    "conditions": {
+      "label": "Condições",
+      "positive-matches": "Correspondências positivas",
+      "negative-matches": "Correspondências negativas",
+      "condition": "Condição",
+      "message": "Mensagem",
+      "not-matched": "Não atendidas",
+      "matched": "Atendidas"
+    }
+  }
+}

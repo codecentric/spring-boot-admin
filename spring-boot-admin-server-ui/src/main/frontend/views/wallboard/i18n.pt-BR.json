@@ -1,6 +1,7 @@
 {
   "wallboard": {
     "instances_count": "sem instâncias | {count} instância | {count} instâncias",
-    "label": "Wallboard"
+    "label": "Wallboard",
+    "application_label": "{name} ({status})"
   }
 }

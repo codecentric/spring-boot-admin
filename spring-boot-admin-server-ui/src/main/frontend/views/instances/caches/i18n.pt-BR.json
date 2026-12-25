@@ -4,7 +4,7 @@
       "label": "Caches",
       "cache_manager": "Gerenciador de Cache",
       "loading": "Carregando Caches...",
-      "name": "Name",
+      "name": "Nome",
       "no_caches_found": "Nenhum cache encontrado."
     }
   }

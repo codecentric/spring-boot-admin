@@ -1,0 +1,18 @@
+{
+  "instances": {
+    "dependencies": {
+      "label": "Dependências",
+      "no_data_provided": "Nenhum dado fornecido. Verifique se você configurou corretamente a lista de materiais de software (SBOM).",
+      "list": {
+        "header": {
+          "group": "Grupo",
+          "name": "Nome",
+          "version": "Versão",
+          "publisher": "Editor",
+          "description": "Descrição",
+          "licenses": "Licenças"
+        }
+      }
+    }
+  }
+}

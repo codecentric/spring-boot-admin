@@ -1,0 +1,17 @@
+{
+  "mcp": {
+    "title": "Servidor MCP",
+    "label": "Servidor MCP",
+    "description": "Este servidor do Spring Boot Admin expõe um endpoint MCP (Model Context Protocol) em /mcp. Assistentes de IA e clientes MCP podem se conectar a ele e usar as ferramentas a seguir para inspecionar e gerenciar as aplicações Spring Boot registradas.",
+    "loading": "Carregando ferramentas...",
+    "error": "Falha ao carregar as ferramentas",
+    "toolCount": "{count} ferramentas disponíveis",
+    "param": "Parâmetro",
+    "type": "Tipo",
+    "paramDescription": "Descrição",
+    "required": "Obrigatório",
+    "yes": "sim",
+    "no": "não",
+    "noParams": "Sem parâmetros"
+  }
+}

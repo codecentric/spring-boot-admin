@@ -1,6 +1,8 @@
 {
   "instances": {
     "httpexchanges": {
+      "auto_follow": "Atualização automática",
+      "label": "Trocas HTTP",
       "chart": {
         "avg_time": "ø duração",
         "max_time": "duração máxima",
@@ -9,6 +11,7 @@
         "successful_requests": "Requisições sucedidas",
         "total_requests": "total de requisições"
       },
+      "content": "Content-Type / Tamanho",
       "limit": "limite",
       "filter": {
         "client_errors": "erros de cliente",
@@ -17,8 +20,12 @@
         "success": "sucesso"
       },
       "method": "Metodo",
+      "no_data": "Não há dados para exibir.",
+      "status": "Status",
       "time": "Tempo",
-      "uri": "Caminho"
+      "timestamp": "Data/Hora",
+      "uri": "Caminho",
+      "uri_parts": "Nome"
     }
   }
 }

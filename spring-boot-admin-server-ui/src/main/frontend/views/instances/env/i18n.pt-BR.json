@@ -5,6 +5,10 @@
       "manager": "Gerenciador de Ambiente",
       "active_profile": "Perfil",
       "context_refresh": "Atualizar contexto",
+      "bus_refresh": "Atualizar via Spring Cloud Bus",
+      "bus_refresh_success": "Spring Cloud Bus atualizado com sucesso.",
+      "bus_refresh_failure": "Falha: não foi possível acionar a atualização do Spring Cloud Bus!",
+      "bus_refresh_title": "Envia uma mensagem de atualização ao Spring Cloud Bus configurado, que a transmite a todos os nós conectados",
       "context_refresh_failed": "Falha",
       "context_refreshed": "Contexto atualizado",
       "context_reset": "Redefinir",
@@ -15,9 +19,10 @@
       "context_updated": "Atualizado",
       "no_properties": "Nenhuma propriedade definida",
       "title": "Gerenciador de Ambiente",
-      "refresh": "Refresh environment",
-      "application": "Application",
-      "instance": "Instance"
+      "refresh": "Atualizar ambiente",
+      "application": "Aplicação",
+      "instance": "Instância",
+      "refreshed_configurations": "Configurações atualizadas:"
     }
   }
 }

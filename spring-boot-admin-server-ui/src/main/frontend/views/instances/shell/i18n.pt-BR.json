@@ -9,6 +9,9 @@
     "instances_caches": {
       "title": "Caches"
     },
+    "dependencies": {
+      "title": "Dependências"
+    },
     "jvm": {
       "title": "JVM"
     },
@@ -20,6 +23,12 @@
     },
     "web": {
       "title": "Web"
-    }
+    },
+    "custom-link": {
+      "title": "Links"
+    },
+    "aria_label": "Navegação da instância",
+    "expand_group": "Expandir {group}",
+    "collapse_group": "Recolher {group}"
   }
 }
