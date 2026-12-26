@@ -77,8 +77,15 @@ public class ApplicationRegistry {
 			.filter((a) -> !a.getInstances().isEmpty());
 	}
 
+	/**
+	 * Stream the affected application on every instance event. A subscriber which falls
+	 * more than {@link InstanceEventPublisher#SLOW_SUBSCRIBER_BUFFER_SIZE} events behind
+	 * is terminated with an overflow error.
+	 * @return flux of the changed applications.
+	 */
 	public Flux<Application> getApplicationStream() {
 		return Flux.from(this.instanceEventPublisher)
+			.onBackpressureBuffer(InstanceEventPublisher.SLOW_SUBSCRIBER_BUFFER_SIZE)
 			.flatMap((event) -> this.instanceRegistry.getInstance(event.getInstance()))
 			.map(this::getApplicationForInstance)
 			.flatMap((group) -> toApplication(group.getT1(), group.getT2()));
