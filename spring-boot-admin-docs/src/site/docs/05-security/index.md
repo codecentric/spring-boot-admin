@@ -218,7 +218,9 @@ requests, logout and `POST /instances` fail with `403`. Use the
 
 ### Scenario 2: Production with Role-Based Access
 
-**Goal**: Different roles for read-only (`USER`) and admin (`ADMIN`) users. `USER` can view most things but cannot send
+**Goal**: Different roles for read-only (`USER`) and admin (`ADMIN`) users. These are application-defined Spring
+Security roles, not built-in Spring Boot Admin roles; see [Server Authentication](./10-server-authentication.md#role-based-access-control)
+for the detailed example. `USER` can view most things but cannot send
 state-changing requests through the actuator proxy, delete applications or read sensitive actuator endpoints (`logfile`,
 `heapdump`, `threaddump`, `env`, `configprops`). The whole Jolokia / MBeans view requires `ADMIN` as well: the UI loads
 the MBean tree with `GET .../jolokia/list` and reads or writes attributes with `POST`. Permitting only `POST` for `USER`
