@@ -90,7 +90,6 @@
 </template>
 
 <script lang="ts">
-import moment from 'moment';
 import prettyBytes from 'pretty-bytes';
 import { Subject, concatMap, delay, retryWhen, takeUntil, timer } from 'rxjs';
 import { take } from 'rxjs/operators';
@@ -101,6 +100,7 @@ import SbaAccordion from '@/components/sba-accordion.vue';
 import subscribing from '@/mixins/subscribing';
 import sbaConfig from '@/sba-config';
 import Instance from '@/services/instance';
+import { appendChartSample } from '@/views/instances/details/chartHistory';
 import MemChart from '@/views/instances/details/mem-chart.vue';
 
 export default defineComponent({
@@ -212,7 +212,7 @@ export default defineComponent({
           next: (data) => {
             this.hasLoaded = true;
             this.current = data;
-            this.chartData.push({ ...data, timestamp: moment().valueOf() });
+            this.chartData = appendChartSample(this.chartData, data);
           },
           error: (error) => {
             this.hasLoaded = true;

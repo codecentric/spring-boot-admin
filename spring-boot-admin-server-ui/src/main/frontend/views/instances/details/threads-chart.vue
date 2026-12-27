@@ -37,9 +37,9 @@ export default {
       default: () => [],
     },
   },
-  setup(props) {
+  setup() {
     const { t } = useI18n();
-    return { ...props, t };
+    return { t };
   },
   data() {
     return {

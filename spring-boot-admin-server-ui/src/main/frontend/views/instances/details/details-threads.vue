@@ -79,7 +79,6 @@
 </template>
 
 <script>
-import moment from 'moment';
 import { Subject } from 'rxjs';
 import { take, takeUntil } from 'rxjs/operators';
 
@@ -89,6 +88,7 @@ import subscribing from '@/mixins/subscribing';
 import sbaConfig from '@/sba-config';
 import Instance from '@/services/instance';
 import { concatMap, delay, retryWhen, timer } from '@/utils/rxjs';
+import { appendChartSample } from '@/views/instances/details/chartHistory';
 import threadsChart from '@/views/instances/details/threads-chart';
 
 export default {
@@ -165,7 +165,7 @@ export default {
           next: (data) => {
             this.hasLoaded = true;
             this.current = data;
-            this.chartData.push({ ...data, timestamp: moment().valueOf() });
+            this.chartData = appendChartSample(this.chartData, data);
           },
           error: (error) => {
             this.hasLoaded = true;

@@ -45,9 +45,9 @@ export default {
       required: true,
     },
   },
-  setup(props) {
+  setup() {
     const { t } = useI18n();
-    return { ...props, t };
+    return { t };
   },
   data() {
     return {
@@ -72,23 +72,15 @@ export default {
     '$i18n.locale': function () {
       this.chart.update();
     },
-    data: {
-      handler(newData) {
-        if (this.chart) {
-          const data = newData[newData.length - 1];
-          const chartData = this.chart.data;
-          const datasets = chartData.datasets;
-
-          Object.keys(this.datasets).forEach((id) => {
-            datasets.find((dataset) => dataset.id === id).data.push(data[id]);
-          });
-
-          chartData.labels.push(data[this.label]);
-
-          this.chart.update();
-        }
-      },
-      deep: true,
+    data(samples) {
+      if (!this.chart) return;
+      const { data, options } = this.chart;
+      data.labels = samples.map((sample) => sample[this.label]);
+      for (const dataset of data.datasets) {
+        dataset.data = samples.map((sample) => sample[dataset.id]);
+      }
+      options.scales.x.min = data.labels[0];
+      this.chart.update();
     },
   },
   mounted() {

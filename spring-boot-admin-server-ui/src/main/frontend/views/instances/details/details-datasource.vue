@@ -66,7 +66,6 @@
 </template>
 
 <script>
-import moment from 'moment';
 import {
   EMPTY,
   Subject,
@@ -82,6 +81,7 @@ import SbaAccordion from '@/components/sba-accordion.vue';
 import subscribing from '@/mixins/subscribing';
 import sbaConfig from '@/sba-config';
 import Instance from '@/services/instance';
+import { appendChartSample } from '@/views/instances/details/chartHistory';
 import datasourceChart from '@/views/instances/details/datasource-chart';
 
 export default {
@@ -167,7 +167,7 @@ export default {
           this.hasLoaded = true;
           this.error = null;
           this.current = data;
-          this.chartData.push({ ...data, timestamp: moment().valueOf() });
+          this.chartData = appendChartSample(this.chartData, data);
         });
     },
   },
