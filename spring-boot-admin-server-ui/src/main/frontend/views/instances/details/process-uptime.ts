@@ -32,7 +32,7 @@ export default {
   },
   computed: {
     clock() {
-      if (!this.value) {
+      if (this.value == null) {
         return null;
       }
       const duration = moment.duration(this.value + this.offset);
@@ -42,14 +42,17 @@ export default {
     },
   },
   watch: {
-    value: 'subscribe',
+    value() {
+      this.unsubscribe();
+      this.subscribe();
+    },
   },
   methods: {
     createSubscription() {
-      if (this.value) {
+      if (this.value != null) {
         this.startTs = moment();
         this.offset = 0;
-        return timer(0, 1000).subscribe({
+        return timer(1000, 1000).subscribe({
           next: () => {
             this.offset = moment().valueOf() - this.startTs.valueOf();
           },
