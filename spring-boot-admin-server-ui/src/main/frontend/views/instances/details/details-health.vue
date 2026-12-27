@@ -47,21 +47,21 @@
         :title="$t('term.fetch_failed')"
       />
 
-      <template v-if="!healthGroupsError">
-        <div class="health-panel">
-          <!-- ── Component list ─────────────────────────────────────────── -->
-          <div v-if="hasComponents" class="health-section">
-            <div class="health-section__body">
-              <health-details
-                v-for="([compName, compData], idx) in componentEntries"
-                :key="`${compName}_${idx}`"
-                :instance="instance"
-                :name="compName"
-                :health="compData"
-              />
-            </div>
+      <div class="health-panel">
+        <!-- ── Component list ─────────────────────────────────────────── -->
+        <div v-if="hasComponents" class="health-section">
+          <div class="health-section__body">
+            <health-details
+              v-for="([compName, compData], idx) in componentEntries"
+              :key="`${compName}_${idx}`"
+              :instance="instance"
+              :name="compName"
+              :health="compData"
+            />
           </div>
+        </div>
 
+        <template v-if="!healthGroupsError">
           <!-- ── Health groups ──────────────────────────────────────────── -->
           <template v-for="group in healthGroups" :key="group.name">
             <div class="health-group">
@@ -107,8 +107,8 @@
               </div>
             </div>
           </template>
-        </div>
-      </template>
+        </template>
+      </div>
     </template>
   </sba-accordion>
 </template>
@@ -145,6 +145,7 @@ export default defineComponent({
     >,
     healthGroupLoadingMap: {} as Record<string, boolean>,
     currentInstanceId: null as string | null,
+    groupListRequest: 0,
   }),
   computed: {
     health() {
@@ -197,8 +198,11 @@ export default defineComponent({
         this.healthGroupLoadingMap = {};
         this.healthGroupsError = null;
       }
-      await this.fetchHealthGroups();
-      this.refreshOpenHealthGroups();
+      const request = ++this.groupListRequest;
+      await this.fetchHealthGroups(request);
+      if (request === this.groupListRequest && !this.healthGroupsError) {
+        this.refreshOpenHealthGroups();
+      }
     },
     refreshOpenHealthGroups() {
       this.healthGroups
@@ -226,15 +230,14 @@ export default defineComponent({
           !this.healthGroupOpenStatus[groupName].isOpen;
       }
     },
-    async fetchHealthGroups() {
+    async fetchHealthGroups(request: number) {
       if (!this.hasHealthUrl) return;
 
       this.healthGroupsError = null;
 
-      const id = this.instance.id;
       try {
         const res = await this.instance.fetchCachedHealthGroups();
-        if (!this.hasHealthUrl || this.instance.id !== id) return;
+        if (request !== this.groupListRequest) return;
 
         if (Array.isArray(res.data)) {
           const currentNames = this.healthGroups.map((g) => g.name);
@@ -255,7 +258,7 @@ export default defineComponent({
           this.healthGroups = [];
         }
       } catch (error) {
-        if (!this.hasHealthUrl || this.instance.id !== id) return;
+        if (request !== this.groupListRequest) return;
         console.warn('Fetching health groups failed:', error);
         this.healthGroupsError = error as Error;
       }
