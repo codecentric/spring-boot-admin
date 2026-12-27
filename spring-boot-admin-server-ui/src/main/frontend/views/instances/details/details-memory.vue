@@ -21,7 +21,7 @@
     v-model="panelOpen"
     :title="$t('instances.details.memory.title') + `: ${name}`"
   >
-    <template #title>
+    <template v-if="current" #title>
       <div
         class="ml-2 text-xs font-mono transition-opacity flex-1 justify-items-end"
         :class="{ 'opacity-0': panelOpen }"
@@ -92,8 +92,7 @@
 <script lang="ts">
 import moment from 'moment';
 import prettyBytes from 'pretty-bytes';
-import { Subject, concatMap, delay, retryWhen, takeUntil, timer } from 'rxjs';
-import { take } from 'rxjs/operators';
+import { Subject, takeUntil } from 'rxjs';
 import { defineComponent } from 'vue';
 
 import SbaAccordion from '@/components/sba-accordion.vue';
@@ -102,6 +101,7 @@ import subscribing from '@/mixins/subscribing';
 import sbaConfig from '@/sba-config';
 import Instance from '@/services/instance';
 import MemChart from '@/views/instances/details/mem-chart.vue';
+import { pollMetrics } from '@/views/instances/details/pollMetrics';
 
 export default defineComponent({
   name: 'DetailsMemory',
@@ -199,26 +199,20 @@ export default defineComponent({
       };
     },
     createSubscription() {
-      return timer(0, sbaConfig.uiSettings.pollTimer.memory)
-        .pipe(
-          concatMap(this.fetchMetrics),
-          // Stop polling when destroy$ emits (on unmount or instance update)
-          takeUntil(this.destroy$),
-          retryWhen((err) => {
-            return err.pipe(delay(1000), take(5));
-          }),
-        )
-        .subscribe({
-          next: (data) => {
-            this.hasLoaded = true;
-            this.current = data;
-            this.chartData.push({ ...data, timestamp: moment().valueOf() });
-          },
-          error: (error) => {
-            this.hasLoaded = true;
-            console.warn('Fetching memory metrics failed:', error);
-            this.error = error;
-          },
+      return pollMetrics(
+        sbaConfig.uiSettings.pollTimer.memory,
+        this.fetchMetrics,
+        (error) => {
+          this.hasLoaded = true;
+          this.error = error;
+        },
+      )
+        .pipe(takeUntil(this.destroy$))
+        .subscribe((data) => {
+          this.hasLoaded = true;
+          this.error = null;
+          this.current = data;
+          this.chartData.push({ ...data, timestamp: moment().valueOf() });
         });
     },
   },
