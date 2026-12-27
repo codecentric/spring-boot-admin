@@ -17,6 +17,7 @@
 package de.codecentric.boot.admin.server.services;
 
 import java.time.Duration;
+import java.util.Map;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.Options;
@@ -138,6 +139,28 @@ class InfoUpdaterTest {
 		StepVerifier.create(this.repository.find(instance.getId()))
 			.assertNext((app) -> assertThat(app.getInfo()).isEqualTo(Info.from(singletonMap("foo", "bar"))))
 			.verifyComplete();
+	}
+
+	@Test
+	void should_drop_cached_build_info_when_the_info_endpoint_disappears() {
+		Instance instance = Instance.create(InstanceId.of("orders"))
+			.register(Registration.create("orders", this.wireMock.url("/health")).metadata("tags.zone", "west").build())
+			.withStatusInfo(StatusInfo.ofUp())
+			.withEndpoints(Endpoints.single(Endpoint.INFO, this.wireMock.url("/info")))
+			.withInfo(Info.from(Map.of("build.version", "1.2.3", "tags.release", "old")))
+			.withEndpoints(Endpoints.empty());
+		StepVerifier.create(this.repository.save(instance)).expectNextCount(1).verifyComplete();
+
+		StepVerifier.create(this.updater.updateInfo(instance.getId()).then(this.updater.updateInfo(instance.getId())))
+			.verifyComplete();
+
+		StepVerifier.create(this.repository.find(instance.getId())).assertNext((updated) -> {
+			assertThat(updated.getInfo()).isEqualTo(Info.empty());
+			assertThat(updated.getBuildVersion()).isNull();
+			assertThat(updated.getTags().getValues()).containsOnlyKeys("zone").containsEntry("zone", "west");
+			assertThat(updated.getVersion()).isEqualTo(instance.getVersion() + 1);
+		}).verifyComplete();
+		assertThat(this.wireMock.getAllServeEvents()).isEmpty();
 	}
 
 	@Test
