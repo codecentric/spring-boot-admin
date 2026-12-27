@@ -18,10 +18,29 @@
 
   <sba-modal v-model="isModalOpen" data-testid="refreshModal">
     <template #header>
-      <span v-text="$t('instances.env.context_refreshed')" />
+      <span
+        v-text="
+          failedInstances.length
+            ? $t('instances.env.context_refresh')
+            : $t('instances.env.context_refreshed')
+        "
+      />
     </template>
     <template #body>
-      <span v-text="$t('instances.env.refreshed_configurations')" />
+      <div v-if="failedInstances.length" role="alert" class="text-red-700">
+        <strong>{{ $t('instances.env.context_refresh_failed') }}</strong>
+        <ul>
+          <li
+            v-for="failure in failedInstances"
+            :key="failure"
+            v-text="failure"
+          />
+        </ul>
+      </div>
+      <span
+        v-if="applicationChangedProperties.length"
+        v-text="$t('instances.env.refreshed_configurations')"
+      />
       <ul v-if="currentScope === 'instance'" class="properties-list">
         <li
           v-for="(entry, idx) in instanceChangedProperties"
@@ -74,6 +93,7 @@ export default {
   data() {
     return {
       refreshedProperties: [],
+      failedInstances: [],
       isModalOpen: false,
       currentScope: ActionScope.INSTANCE,
     };
@@ -107,25 +127,43 @@ export default {
       });
     },
     async refreshApplication() {
-      await this.application.refreshContext().then((response) => {
-        this.refreshedProperties = response.data.map((entry) => ({
-          instanceId: entry.instanceId,
-          changedProperties: JSON.parse(entry.body),
-        }));
-        this.isModalOpen = this.refreshedProperties.some(
-          (props) => props.changedProperties.length > 0,
-        );
-      });
+      const { data } = await this.application.refreshContext();
+      this.refreshedProperties = [];
+      for (const { instanceId, status, body } of data) {
+        if (status < 200 || status >= 300) {
+          this.failedInstances.push(instanceId + ' (HTTP ' + status + ')');
+          continue;
+        }
+        try {
+          const changedProperties = body ? JSON.parse(body) : [];
+          if (Array.isArray(changedProperties)) {
+            this.refreshedProperties.push({ instanceId, changedProperties });
+            continue;
+          }
+        } catch {
+          // A malformed response must not hide changes from other instances.
+        }
+        this.failedInstances.push(instanceId);
+      }
+      this.isModalOpen =
+        this.failedInstances.length > 0 ||
+        this.applicationChangedProperties.length > 0;
     },
     async refreshContext(scope) {
       this.currentScope = scope;
+      this.failedInstances = [];
       if (scope === 'instance') {
         await this.refreshInstance();
       } else {
         await this.refreshApplication();
       }
 
-      this.$emit('refresh', this.refreshedProperties.length > 0);
+      if (this.refreshedProperties.length) {
+        this.$emit('refresh', true);
+      }
+      if (this.failedInstances.length) {
+        throw new Error(this.failedInstances.join(', '));
+      }
     },
     closeModal() {
       this.refreshedProperties = [];
