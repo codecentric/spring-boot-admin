@@ -97,7 +97,7 @@ export const getStatusInfo = (applications: Application[]) => {
 class Application {
   public readonly name: string;
   public readonly instances: Instance[];
-  public readonly buildVersion? = {} as { value: string };
+  public readonly buildVersion?: string | null;
   public readonly status: string;
   public readonly statusTimestamp: string;
 
