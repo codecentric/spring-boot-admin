@@ -19,7 +19,6 @@ package de.codecentric.boot.admin.server.domain.values;
 import java.io.Serializable;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -70,12 +69,20 @@ public final class Tags implements Serializable {
 			}
 
 			String flatPrefix = prefix + ".";
-			return from(map.entrySet()
-				.stream()
-				.filter((e) -> e.getKey() != null)
-				.filter((e) -> e.getKey().toLowerCase(Locale.ROOT).startsWith(flatPrefix))
-				.collect(toLinkedHashMap((e) -> e.getKey().substring(flatPrefix.length()),
-						(e) -> Objects.toString(e.getValue()))));
+			Map<String, String> flatTags = new LinkedHashMap<>();
+			map.forEach((key, value) -> {
+				if (key != null && key.regionMatches(true, 0, flatPrefix, 0, flatPrefix.length())) {
+					String name = key.substring(flatPrefix.length());
+					// Prefer the exact prefix regardless of the order of the metadata.
+					if (key.startsWith(flatPrefix)) {
+						flatTags.put(name, Objects.toString(value));
+					}
+					else {
+						flatTags.putIfAbsent(name, Objects.toString(value));
+					}
+				}
+			});
+			return flatTags.isEmpty() ? empty() : new Tags(flatTags);
 		}
 
 		return new Tags(map.entrySet()
