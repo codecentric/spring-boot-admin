@@ -142,15 +142,13 @@ public class DefaultApplicationFactory extends AbstractApplicationFactory {
 	}
 
 	protected String getHost(InetAddress address) {
-		if (getInstance().isPreferIp()) {
-			return address.getHostAddress();
-		}
-
-		return switch (getInstance().getServiceHostType()) {
-			case IP -> address.getHostAddress();
-			case HOST_NAME -> address.getHostName();
-			default -> address.getCanonicalHostName();
-		};
+		String host = getInstance().isPreferIp() ? address.getHostAddress()
+				: switch (getInstance().getServiceHostType()) {
+					case IP -> address.getHostAddress();
+					case HOST_NAME -> address.getHostName();
+					default -> address.getCanonicalHostName();
+				};
+		return (host.contains(":") && !host.startsWith("[")) ? "[" + host + "]" : host;
 	}
 
 	@EventListener
