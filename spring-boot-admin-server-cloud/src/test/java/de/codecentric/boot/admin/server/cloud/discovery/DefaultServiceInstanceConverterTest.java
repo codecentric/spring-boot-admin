@@ -129,6 +129,18 @@ class DefaultServiceInstanceConverterTest {
 	}
 
 	@Test
+	void should_preserve_encoded_service_path_when_adding_management_and_health_paths() {
+		ServiceInstance service = new TestServiceInstance("test", URI.create("http://localhost/a%2Fb/my%20app"),
+				Map.of("management.context-path", "/admin tools", "health.path", "/health/live"));
+
+		Registration registration = new DefaultServiceInstanceConverter().convert(service);
+
+		assertThat(registration.getServiceUrl()).isEqualTo("http://localhost/a%2Fb/my%20app");
+		assertThat(registration.getManagementUrl()).isEqualTo("http://localhost/a%2Fb/my%20app/admin%20tools");
+		assertThat(registration.getHealthUrl()).isEqualTo("http://localhost/a%2Fb/my%20app/admin%20tools/health/live");
+	}
+
+	@Test
 	void should_convert_service_with_uri_and_custom_defaults() {
 		DefaultServiceInstanceConverter converter = new DefaultServiceInstanceConverter();
 		converter.setHealthEndpointPath("ping");

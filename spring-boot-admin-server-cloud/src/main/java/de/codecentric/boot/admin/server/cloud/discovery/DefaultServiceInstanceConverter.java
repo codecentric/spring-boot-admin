@@ -17,6 +17,7 @@
 package de.codecentric.boot.admin.server.cloud.discovery;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -25,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
 import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.domain.values.Registration;
@@ -96,11 +98,12 @@ public class DefaultServiceInstanceConverter implements ServiceInstanceConverter
 	}
 
 	protected URI getHealthUrl(ServiceInstance instance) {
-		return UriComponentsBuilder.fromUri(getManagementUrl(instance))
-			.path("/")
-			.path(getHealthPath(instance))
-			.build()
-			.toUri();
+		return appendPath(UriComponentsBuilder.fromUri(getManagementUrl(instance)), getHealthPath(instance));
+	}
+
+	private static URI appendPath(UriComponentsBuilder builder, String path) {
+		// fromUri already supplies encoded components. Only the new path needs encoding.
+		return builder.path("/").path(UriUtils.encodePath(path, StandardCharsets.UTF_8)).build(true).toUri();
 	}
 
 	protected String getHealthPath(ServiceInstance instance) {
@@ -129,7 +132,7 @@ public class DefaultServiceInstanceConverter implements ServiceInstanceConverter
 			}
 		}
 
-		return builder.path("/").path(getManagementPath(instance)).build().toUri();
+		return appendPath(builder, getManagementPath(instance));
 	}
 
 	private String getManagementScheme(ServiceInstance instance) {
