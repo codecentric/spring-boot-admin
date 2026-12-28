@@ -1,5 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import { fireEvent, screen, waitFor } from '@testing-library/vue';
+import { flushPromises } from '@vue/test-utils';
 import { HttpResponse, http } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -98,4 +99,53 @@ it('sends the edited local date and omits after when the filter is cleared', asy
   );
   await fireEvent.update(input, '');
   await waitFor(() => expect(dates.at(-1)).toBeNull());
+});
+
+it('discards an outstanding response when the principal changes', async () => {
+  const instance = new Instance({ id: 4711 });
+  const event = (principal: string) => ({
+    data: {
+      events: [{ timestamp: '2025-04-07T10:30:00Z', type: 'LOGIN', principal }],
+    },
+  });
+  let finishFirst: () => void;
+  const pending = new Promise((resolve) => {
+    finishFirst = () => resolve(event('alice'));
+  });
+  instance.fetchAuditevents = vi
+    .fn()
+    .mockReturnValueOnce(pending)
+    .mockResolvedValue(event('bob'));
+  render(Auditevents, { props: { instance } });
+  await waitFor(() => expect(instance.fetchAuditevents).toHaveBeenCalledOnce());
+  await fireEvent.update(
+    screen.getByPlaceholderText('instances.auditevents.principal'),
+    'bob',
+  );
+  await screen.findByText('bob');
+  finishFirst();
+  await pending;
+  await flushPromises();
+  expect(screen.queryByText('alice')).toBeNull();
+});
+
+it('can change the filter after an audit request fails', async () => {
+  const instance = new Instance({ id: 4711 });
+  instance.fetchAuditevents = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('timeout'))
+    .mockResolvedValue({ data: { events: [] } });
+  render(Auditevents, { props: { instance } });
+
+  await screen.findByText('Fetching of data failed.');
+  await fireEvent.update(
+    screen.getByPlaceholderText('instances.auditevents.type'),
+    'LOGIN',
+  );
+  await waitFor(() =>
+    expect(instance.fetchAuditevents).toHaveBeenCalledTimes(2),
+  );
+  await waitFor(() =>
+    expect(screen.queryByText('Fetching of data failed.')).toBeNull(),
+  );
 });

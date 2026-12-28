@@ -61,7 +61,18 @@
 <script>
 import { uniqBy } from 'lodash-es';
 import moment from 'moment';
-import { Subject, concatMap, debounceTime, mergeWith, tap, timer } from 'rxjs';
+import {
+  EMPTY,
+  Subject,
+  catchError,
+  debounceTime,
+  exhaustMap,
+  finalize,
+  from,
+  startWith,
+  switchMap,
+  timer,
+} from 'rxjs';
 
 import SbaInput from '@/components/sba-input';
 import SbaPanel from '@/components/sba-panel';
@@ -142,49 +153,45 @@ export default {
   },
   methods: {
     async fetchAuditevents() {
-      this.isLoading = !this.hasLoadedInitially;
-
-      try {
-        const response = await this.instance.fetchAuditevents({
-          ...this.filter,
-          after: this.filter.after
-            ? moment(this.filter.after).toDate()
-            : undefined,
-        });
-        const converted = response.data.events.map(
-          (event) => new Auditevent(event),
-        );
-        converted.reverse();
-        return converted;
-      } finally {
-        this.isLoading = false;
-        this.hasLoadedInitially = true;
-      }
+      const response = await this.instance.fetchAuditevents({
+        ...this.filter,
+        after: this.filter.after
+          ? moment(this.filter.after).toDate()
+          : undefined,
+      });
+      return response.data.events
+        .map((event) => new Auditevent(event))
+        .reverse();
     },
     createSubscription() {
       this.filterChanged = new Subject();
-      this.error = null;
-
-      return timer(0, 5000)
+      return this.filterChanged
         .pipe(
-          mergeWith(
-            this.filterChanged.pipe(
-              debounceTime(250),
-              tap({
-                next: () => (this.events = []),
+          debounceTime(250),
+          startWith(null),
+          switchMap(() => {
+            this.events = [];
+            return timer(0, 5000).pipe(
+              exhaustMap(() => {
+                this.isLoading = !this.hasLoadedInitially;
+                return from(this.fetchAuditevents()).pipe(
+                  catchError((error) => {
+                    console.warn('Fetching audit events failed:', error);
+                    this.error = error;
+                    return EMPTY;
+                  }),
+                  finalize(() => {
+                    this.isLoading = false;
+                    this.hasLoadedInitially = true;
+                  }),
+                );
               }),
-            ),
-          ),
-          concatMap(this.fetchAuditevents),
+            );
+          }),
         )
-        .subscribe({
-          next: (events) => {
-            this.addEvents(events);
-          },
-          error: (error) => {
-            console.warn('Fetching audit events failed:', error);
-            this.error = error;
-          },
+        .subscribe((events) => {
+          this.error = null;
+          this.addEvents(events);
         });
     },
     addEvents(events) {
