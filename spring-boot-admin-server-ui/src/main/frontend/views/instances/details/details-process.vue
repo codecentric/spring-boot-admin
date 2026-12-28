@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { Subscription } from 'rxjs';
+import { Subscription, exhaustMap } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -185,6 +185,7 @@ const fetchMetric = async (
 const fetchUptime = async (): Promise<void> => {
   try {
     const response = await fetchMetric('process.uptime');
+    error.value = null;
     uptime.value = {
       value: response?.measurements[0].value ?? null,
       baseUnit: response?.baseUnit ?? null,
@@ -272,6 +273,17 @@ onMounted(async () => {
   if (subscription.closed) {
     return;
   }
+
+  // The clock ticks locally, but a new JVM can take over the same instance id.
+  const uptimeInterval = Math.max(
+    60_000,
+    sbaConfig.uiSettings.pollTimer.process,
+  );
+  subscription.add(
+    timer(uptimeInterval, uptimeInterval)
+      .pipe(exhaustMap(fetchUptime))
+      .subscribe(),
+  );
 
   subscription.add(
     timer(0, sbaConfig.uiSettings.pollTimer.process)

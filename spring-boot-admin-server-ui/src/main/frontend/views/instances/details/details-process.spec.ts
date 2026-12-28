@@ -103,6 +103,64 @@ describe('DetailsProcess polling lifecycle', () => {
     ).toHaveTextContent('-');
   });
 
+  it('resets the displayed uptime when a process restarts under the same instance id', async () => {
+    const instance = createInstance();
+    let uptime = 3600;
+    vi.mocked(instance.fetchMetric).mockImplementation(
+      async (name) =>
+        ({
+          data: {
+            baseUnit: 'seconds',
+            measurements: [{ value: name === 'process.uptime' ? uptime : 1 }],
+          },
+        }) as any,
+    );
+    const { unmount } = render(DetailsProcess, { props: { instance } });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(screen.getAllByText('0d 1h 0m 1s').length).toBeGreaterThan(0);
+
+    uptime = 3;
+    await vi.advanceTimersByTimeAsync(59000);
+    expect(screen.getAllByText('0d 0h 0m 3s').length).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(screen.getAllByText('0d 0h 0m 4s').length).toBeGreaterThan(0);
+
+    unmount();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(
+      vi
+        .mocked(instance.fetchMetric)
+        .mock.calls.filter(([name]) => name === 'process.uptime'),
+    ).toHaveLength(2);
+  });
+
+  it('starts counting from a zero uptime sample', async () => {
+    const instance = createInstance();
+    vi.mocked(instance.fetchMetric).mockResolvedValueOnce({
+      data: { measurements: [{ value: 0 }], baseUnit: 'seconds' },
+    } as any);
+    render(DetailsProcess, { props: { instance } });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(screen.getAllByText('0d 0h 0m 1s').length).toBeGreaterThan(0);
+  });
+
+  it('recovers from a failed uptime sample without reopening the page', async () => {
+    const instance = createInstance();
+    vi.mocked(instance.fetchMetric).mockRejectedValueOnce(
+      new Error('uptime unavailable'),
+    );
+    render(DetailsProcess, { props: { instance } });
+    await flushPromises();
+    expect(screen.getByRole('alert')).toHaveTextContent('uptime unavailable');
+
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByText('0d 0h 0m 1s').length).toBeGreaterThan(0);
+  });
+
   it('polls after initialization and stops on unmount', async () => {
     const instance = createInstance();
     const { unmount } = render(DetailsProcess, { props: { instance } });
