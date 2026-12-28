@@ -68,7 +68,8 @@ public class InfoUpdater {
 			return Mono.empty();
 		}
 		if (!instance.getEndpoints().isPresent(Endpoint.INFO)) {
-			return Mono.empty();
+			// A redeployment can remove the source of the cached info.
+			return instance.getInfo().getValues().isEmpty() ? Mono.empty() : Mono.just(instance.withInfo(Info.empty()));
 		}
 
 		log.debug("Update info for {}", instance);
