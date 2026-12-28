@@ -54,6 +54,39 @@ describe('DetailsHealth', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps component health visible if the group lookup fails', async () => {
+    const instance = new Application(applications[0]).instances[0];
+    instance.fetchCachedHealthGroups = vi
+      .fn()
+      .mockRejectedValue(new Error('groups unavailable'));
+    render(DetailsHealth, { props: { instance } });
+    await flushPromises();
+
+    expect(screen.getByRole('group', { name: 'db' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'diskSpace' })).toBeVisible();
+    expect(screen.getByText('groups unavailable')).toBeInTheDocument();
+  });
+
+  it('ignores an older group list that fails after the next health update', async () => {
+    const first = new Application(applications[0]).instances[0];
+    let reject!: (error: Error) => void;
+    first.fetchCachedHealthGroups = vi
+      .fn()
+      .mockReturnValue(new Promise((_, fail) => (reject = fail)));
+    const { rerender } = render(DetailsHealth, { props: { instance: first } });
+    const next = new Application(applications[0]).instances[0];
+    next.statusInfo = { status: 'DOWN', details: {} };
+    next.fetchCachedHealthGroups = vi
+      .fn()
+      .mockResolvedValue({ data: ['readiness'] });
+
+    await rerender({ instance: next });
+    expect(await screen.findByText('readiness')).toBeVisible();
+    reject(new Error('late group failure'));
+    await flushPromises();
+    expect(screen.getByText('readiness')).toBeVisible();
+  });
+
   it('should update when instance prop changes', async () => {
     const application = new Application(applications[0]);
     const instance1 = application.instances[0];
