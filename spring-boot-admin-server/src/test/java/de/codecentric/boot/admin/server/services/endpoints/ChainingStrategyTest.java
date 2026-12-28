@@ -63,6 +63,27 @@ class ChainingStrategyTest {
 	}
 
 	@Test
+	void should_not_invoke_fallback_after_success() {
+		Instance instance = Instance.create(InstanceId.of("id"));
+		Endpoints endpoints = Endpoints.single("info", "path");
+		ChainingStrategy strategy = new ChainingStrategy((a) -> Mono.just(endpoints), (a) -> {
+			throw new IllegalStateException("Fallback requires a management URL");
+		});
+
+		StepVerifier.create(strategy.detectEndpoints(instance)).expectNext(endpoints).verifyComplete();
+	}
+
+	@Test
+	void should_signal_synchronous_failure_when_fallback_is_needed() {
+		Instance instance = Instance.create(InstanceId.of("id"));
+		ChainingStrategy strategy = new ChainingStrategy((a) -> Mono.empty(), (a) -> {
+			throw new IllegalStateException("Cannot detect endpoints");
+		});
+
+		StepVerifier.create(strategy.detectEndpoints(instance)).verifyErrorMessage("Cannot detect endpoints");
+	}
+
+	@Test
 	void should_not_chain_on_error() {
 		AtomicBoolean subscribed = new AtomicBoolean(false);
 		Instance instance = Instance.create(InstanceId.of("id"));
