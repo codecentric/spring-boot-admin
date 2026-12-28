@@ -96,6 +96,16 @@ public abstract class AbstractRegistrationClientTest {
 	}
 
 	@Test
+	public void deregister_should_treat_the_instance_id_as_a_path_variable() {
+		String path = "/instances/orders%23blue%3F1";
+		this.wireMock.stubFor(delete(urlEqualTo(path)).willReturn(ok()));
+
+		this.registrationClient.deregister(this.wireMock.url("/instances"), "orders#blue?1");
+
+		this.wireMock.verify(deleteRequestedFor(urlEqualTo(path)));
+	}
+
+	@Test
 	public void deregister_should_trow() {
 		this.wireMock.stubFor(delete(urlEqualTo("/instances/-id-")).willReturn(serverError()));
 		assertThatThrownBy(() -> this.registrationClient.deregister(this.wireMock.url("/instances"), "-id-"))
