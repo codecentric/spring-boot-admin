@@ -35,3 +35,49 @@ it('can retry a partial update after the displayed replica already has the new v
   expect(update).toHaveBeenCalledTimes(2);
   expect(wrapper.vm.hasChangedProperty).toBe(false);
 });
+
+it('keeps queued changes on the instance and values selected at submission', async () => {
+  const application = new Application(applications[0]);
+  const instance = application.instances[0];
+  const first =
+    Promise.withResolvers<Awaited<ReturnType<typeof instance.setEnv>>>();
+  const update = vi
+    .spyOn(instance, 'setEnv')
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue({} as never);
+  const updateAll = vi
+    .spyOn(application, 'setEnv')
+    .mockResolvedValue({} as never);
+  const wrapper = shallowMount(EnvironmentManager, {
+    props: {
+      application,
+      instance,
+      propertySources: [
+        {
+          name: 'manager',
+          properties: {
+            'pool.min': { value: '2' },
+            'pool.max': { value: '8' },
+          },
+        },
+      ],
+    },
+    global: { mocks: { $t: (key: string) => key } },
+  });
+  const [min, max] = wrapper.vm.managedProperties;
+  min.input = '3';
+  max.input = '10';
+  wrapper.vm.updateEnvironment();
+  expect(update).toHaveBeenCalledExactlyOnceWith('pool.min', '3');
+
+  wrapper.vm.scope = 'application';
+  max.input = '20';
+  first.resolve({} as never);
+  await flushPromises();
+
+  expect(updateAll).not.toHaveBeenCalled();
+  expect(update).toHaveBeenNthCalledWith(2, 'pool.max', '10');
+  expect(max.status).toBeNull();
+  expect(wrapper.emitted('update')).toHaveLength(1);
+  wrapper.unmount();
+});

@@ -114,7 +114,7 @@ import { ActionScope } from '@/components/ActionScope';
 
 import Application from '@/services/application';
 import Instance from '@/services/instance';
-import { concatMap, filter, from, listen } from '@/utils/rxjs';
+import { concatMap, from, listen } from '@/utils/rxjs';
 
 const needsUpdate = (property) =>
   !!property.name &&
@@ -242,22 +242,28 @@ export default {
     }, 250),
     updateEnvironment() {
       this.error = null;
-      from(this.managedProperties)
+      const target =
+        this.scope === ActionScope.INSTANCE ? this.instance : this.application;
+      const changes = this.managedProperties
+        .filter(needsUpdate)
+        .map((property) => ({
+          property,
+          name: property.name,
+          value: property.input,
+        }));
+
+      from(changes)
         .pipe(
-          filter(needsUpdate),
-          concatMap((property) => {
-            let target;
-
-            if (this.scope === 'instance') {
-              target = this.instance;
-            } else {
-              target = this.application;
-            }
-
-            return from(target.setEnv(property.name, property.input)).pipe(
-              listen((status) => (property.status = status)),
-            );
-          }),
+          concatMap(({ property, name, value }) =>
+            from(target.setEnv(name, value)).pipe(
+              listen((status) => {
+                property.status =
+                  property.name === name && property.input === value
+                    ? status
+                    : null;
+              }),
+            ),
+          ),
           listen((status) => (this.updateStatus = status)),
         )
         .subscribe({
