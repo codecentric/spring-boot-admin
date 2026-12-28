@@ -1,3 +1,4 @@
+import { retry } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Application from './application';
@@ -66,6 +67,26 @@ describe.each([
     expect(error).toHaveBeenCalledWith(timeout);
     expect(source.close).toHaveBeenCalled();
     subscription.unsubscribe();
+  });
+
+  it('reconnects after an invalid message and delivers the next update', async () => {
+    const next = vi.fn();
+    const subscription = createStream().pipe(retry(1)).subscribe({ next });
+    try {
+      const source = await opened();
+      source.onmessage?.({ data: '{"name":' });
+      expect(source.close).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(sources).toHaveLength(2));
+      const data =
+        url === 'applications'
+          ? { name: 'orders', instances: [] }
+          : { instance: 'one', version: 2 };
+      sources[1].onmessage?.({ data: JSON.stringify(data) });
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(next.mock.calls[0][0].data).toMatchObject(data);
+    } finally {
+      subscription.unsubscribe();
+    }
   });
 
   it('closes the connection when unsubscribing', async () => {
