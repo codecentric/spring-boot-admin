@@ -97,7 +97,7 @@
 </template>
 
 <script>
-import { sortBy } from 'lodash-es';
+import { isPlainObject, sortBy } from 'lodash-es';
 
 import SbaButton from '@/components/sba-button.vue';
 import SbaPanel from '@/components/sba-panel.vue';
@@ -116,18 +116,20 @@ export default {
       required: true,
     },
   },
-  data: () => ({
-    metrics: [],
-    error: null,
-    availableMetrics: [],
-    selectedMetric: null,
-    stateFetchingTags: null,
-    tagRequestId: 0,
-    availableTags: null,
-    selectedTags: null,
-    isOldMetrics: false,
-    hasLoaded: false,
-  }),
+  data() {
+    return {
+      metrics: this.loadMetrics(),
+      error: null,
+      availableMetrics: [],
+      selectedMetric: null,
+      stateFetchingTags: null,
+      tagRequestId: 0,
+      availableTags: null,
+      selectedTags: null,
+      isOldMetrics: false,
+      hasLoaded: false,
+    };
+  },
   watch: {
     selectedMetric: 'fetchAvailableTags',
     metrics: {
@@ -139,7 +141,6 @@ export default {
   },
   created() {
     this.fetchMetricIndex();
-    this.metrics = this.loadMetrics();
   },
   methods: {
     handleSubmit() {
@@ -184,22 +185,31 @@ export default {
       }
     },
     loadMetrics() {
-      if (window.localStorage) {
-        let persistedMetrics = localStorage.getItem(
+      try {
+        const saved = localStorage.getItem(
           `applications/${this.instance.registration.name}/metrics`,
         );
-        if (persistedMetrics) {
-          return JSON.parse(persistedMetrics);
-        }
+        const metrics = saved && JSON.parse(saved);
+        if (!Array.isArray(metrics)) return [];
+        return metrics.filter(
+          (metric) =>
+            typeof metric?.name === 'string' &&
+            Array.isArray(metric.tagSelections) &&
+            metric.tagSelections.length > 0 &&
+            metric.tagSelections.every(isPlainObject),
+        );
+      } catch {
+        return [];
       }
-      return [];
     },
     persistMetrics(value) {
-      if (window.localStorage) {
+      try {
         localStorage.setItem(
           `applications/${this.instance.registration.name}/metrics`,
           JSON.stringify(value),
         );
+      } catch {
+        // Keep the selection in memory when storage is blocked or full.
       }
     },
     async fetchMetricIndex() {
