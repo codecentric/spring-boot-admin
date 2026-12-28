@@ -16,9 +16,13 @@
 
 package de.codecentric.boot.admin.server.services;
 
+import java.time.Duration;
+import java.util.concurrent.TimeoutException;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
 import reactor.test.publisher.TestPublisher;
 
 import de.codecentric.boot.admin.server.domain.entities.Instance;
@@ -94,6 +98,46 @@ class EndpointDetectionTriggerTest {
 				this.instance.getRegistration()));
 		// then should not update
 		verify(this.detector, never()).detectEndpoints(this.instance.getId());
+	}
+
+	@Test
+	void should_retry_a_timeout_without_another_status_event() {
+		InstanceId id = this.instance.getId();
+		InstanceEvent event = new InstanceStatusChangedEvent(id, 1L, StatusInfo.ofUp());
+		when(this.detector.detectEndpoints(id)).thenReturn(Mono.error(new TimeoutException())).thenReturn(Mono.empty());
+
+		StepVerifier.withVirtualTime(() -> this.trigger.detectEndpoints(event))
+			.then(() -> verify(this.detector).detectEndpoints(id))
+			.thenAwait(Duration.ofSeconds(10))
+			.verifyComplete();
+
+		verify(this.detector, times(2)).detectEndpoints(id);
+	}
+
+	@Test
+	void should_bound_retries_when_an_instance_stays_unreachable() {
+		InstanceId id = this.instance.getId();
+		InstanceEvent event = new InstanceStatusChangedEvent(id, 1L, StatusInfo.ofUp());
+		when(this.detector.detectEndpoints(id)).thenReturn(Mono.error(new TimeoutException()));
+
+		StepVerifier.withVirtualTime(() -> this.trigger.detectEndpoints(event))
+			.thenAwait(Duration.ofMinutes(1))
+			.verifyComplete();
+
+		verify(this.detector, times(3)).detectEndpoints(id);
+	}
+
+	@Test
+	void should_not_retry_non_transport_errors() {
+		InstanceId id = this.instance.getId();
+		InstanceEvent event = new InstanceStatusChangedEvent(id, 1L, StatusInfo.ofUp());
+		when(this.detector.detectEndpoints(id)).thenReturn(Mono.error(new IllegalStateException()));
+
+		StepVerifier.withVirtualTime(() -> this.trigger.detectEndpoints(event))
+			.thenAwait(Duration.ofMinutes(1))
+			.verifyComplete();
+
+		verify(this.detector).detectEndpoints(id);
 	}
 
 	@Test
