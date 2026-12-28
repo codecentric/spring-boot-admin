@@ -126,6 +126,43 @@ describe('ThreadDump', () => {
     expect(document.querySelectorAll('#thread-42 rect')).toHaveLength(1);
   });
 
+  it('updates the name of a live thread without splitting its state', async () => {
+    responses = [[thread(42, 'idle')]];
+    renderComponent();
+    await screen.findByText('idle');
+
+    responses = [[thread(42, 'running job')]];
+    await screen.findByText('running job');
+    expect(document.querySelectorAll('#thread-42 rect')).toHaveLength(1);
+  });
+
+  it('starts a new timeline when a terminated thread id is reused', async () => {
+    responses = [[thread(42, 'old worker')]];
+    renderComponent();
+    await waitFor(() =>
+      expect(document.querySelector('#thread-42 rect')).toBeTruthy(),
+    );
+    await fireEvent.click(document.querySelector('#thread-42 rect')!);
+    await screen.findByText('Thread Id');
+
+    responses = [[]];
+    await waitFor(() =>
+      expect(
+        document.querySelector('.threads__thread-name [title]'),
+      ).toHaveAttribute('title', 'TERMINATED'),
+    );
+    responses = [[thread(42, 'new worker')]];
+
+    await waitFor(() => expect(renderedThreadNames()).toEqual(['new worker']));
+    expect(screen.queryByText('old worker')).toBeNull();
+    expect(screen.queryByText('Thread Id')).toBeNull();
+    await waitFor(() =>
+      expect(document.querySelectorAll('#thread-42 rect')).toHaveLength(1),
+    );
+    await fireEvent.click(document.querySelector('#thread-42 rect')!);
+    await screen.findByText('Thread Id');
+  });
+
   it('moves terminated threads to the bottom', async () => {
     responses = [[thread(1, 'gone'), thread(2, 'alive')], [thread(2, 'alive')]];
 

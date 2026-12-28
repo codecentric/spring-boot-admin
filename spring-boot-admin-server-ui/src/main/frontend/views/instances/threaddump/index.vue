@@ -75,7 +75,9 @@ export default {
       const now = moment().valueOf();
       const returnedThreadIds = threads.map((thread) => thread.threadId);
       threads.forEach((thread) => {
-        if (!this.threads[thread.threadId]) {
+        const entry = this.threads[thread.threadId];
+        // A JVM can reuse an id once the previous thread has terminated.
+        if (!entry || entry.threadState === 'TERMINATED') {
           this.threads[thread.threadId] = {
             threadId: thread.threadId,
             threadState: thread.threadState,
@@ -90,7 +92,7 @@ export default {
             ],
           };
         } else {
-          const entry = this.threads[thread.threadId];
+          entry.threadName = thread.threadName;
           const current = entry.timeline[entry.timeline.length - 1];
           current.end = now;
           if (entry.threadState !== thread.threadState) {
