@@ -96,19 +96,15 @@ export default {
         this.loading = false;
       }
     },
-    writeAttribute: async function (attribute, value) {
-      try {
-        const target =
-          this.scope === 'instance' ? this.instance : this.application;
-        return await target.writeMBeanAttribute(
-          this.domain,
-          this.mBean.descriptor.raw,
-          attribute,
-          value,
-        );
-      } catch (error) {
-        console.warn(`Error saving attribute ${attribute}`, error);
-      }
+    writeAttribute(attribute, value) {
+      const target =
+        this.scope === 'instance' ? this.instance : this.application;
+      return target.writeMBeanAttribute(
+        this.domain,
+        this.mBean.descriptor.raw,
+        attribute,
+        value,
+      );
     },
   },
 };

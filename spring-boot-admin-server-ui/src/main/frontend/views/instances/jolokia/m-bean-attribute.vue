@@ -20,7 +20,7 @@
       v-if="!hasComplexValue"
       ref="inputRef"
       v-model="input"
-      :disabled="!editing"
+      :disabled="!editing || saving"
       :error="error"
       :hint="descriptor.desc"
       :label="name"
@@ -61,12 +61,12 @@
     </div>
 
     <sba-button-group v-if="editing">
-      <sba-button @click="cancel">
+      <sba-button :disabled="saving" @click="cancel">
         {{ $t('term.cancel') }}
       </sba-button>
       <sba-button
         :class="{ 'is-loading': saving }"
-        :disabled="value === input"
+        :disabled="saving || savedValue === input"
         primary
         @click="save"
       >
@@ -101,6 +101,7 @@ export default {
   data() {
     return {
       input: this.value,
+      savedValue: this.value,
       editing: false,
       saving: false,
       error: null,
@@ -116,6 +117,7 @@ export default {
   },
   watch: {
     value(val) {
+      this.savedValue = val;
       this.input = val;
     },
   },
@@ -128,19 +130,28 @@ export default {
       }
     },
     cancel() {
+      if (this.saving) return;
+      this.input = this.savedValue;
+      this.error = null;
       this.editing = false;
     },
     async save() {
+      if (this.saving || this.input === this.savedValue) return;
+      const value = this.input;
       this.saving = true;
+      this.error = null;
       try {
-        let response = await this.onSaveValue(this.input);
-        const { result, error } = responseHandler(response);
-        this.result = result;
-        this.error = error;
+        const response = await this.onSaveValue(value);
+        const { error } = responseHandler(response);
+        if (error) {
+          this.error = error.message;
+          return;
+        }
+        this.savedValue = value;
         this.editing = false;
       } catch (error) {
         console.warn(`Error saving attribute ${this.name}`, error);
-        this.error = error;
+        this.error = error.message;
       } finally {
         this.saving = false;
       }

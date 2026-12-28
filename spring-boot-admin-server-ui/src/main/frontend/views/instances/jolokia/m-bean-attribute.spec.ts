@@ -125,6 +125,44 @@ describe('m-bean-attribute.vue', () => {
     expect(screen.getByLabelText('testAttribute')).toHaveAttribute('readonly');
   });
 
+  it('restores the last successful write on cancel and allows reverting it', async () => {
+    const onSaveValue = vi
+      .fn()
+      .mockResolvedValue({ data: { status: 200, value: 'initialValue' } });
+    render(MBeanAttribute, { props: { ...baseProps, onSaveValue } });
+    const input = screen.getByLabelText('testAttribute');
+
+    await userEvent.click(screen.getByRole('button'));
+    await userEvent.clear(input);
+    await userEvent.type(input, 'updated');
+    await userEvent.click(screen.getByText('Save'));
+
+    await userEvent.click(screen.getByRole('button'));
+    await userEvent.clear(input);
+    await userEvent.type(input, 'initialValue');
+    expect(screen.getByText('Save')).toBeEnabled();
+    await userEvent.click(screen.getByText('Cancel'));
+    expect(input).toHaveValue('updated');
+    expect(onSaveValue).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a rejected write editable until the user cancels', async () => {
+    const onSaveValue = vi
+      .fn()
+      .mockResolvedValue({ data: { status: 400, error: 'Invalid size' } });
+    render(MBeanAttribute, { props: { ...baseProps, onSaveValue } });
+    const input = screen.getByLabelText('testAttribute');
+    await userEvent.click(screen.getByRole('button'));
+    await userEvent.type(input, 'x');
+    await userEvent.click(screen.getByText('Save'));
+
+    expect(await screen.findByText(/Invalid size/)).toBeVisible();
+    expect(input).toBeEnabled();
+    await userEvent.click(screen.getByText('Cancel'));
+    expect(input).toHaveValue('initialValue');
+    expect(screen.queryByText(/Invalid size/)).toBeNull();
+  });
+
   it('displays error if onSaveValue throws', async () => {
     const error = new Error('save failed');
     const onSaveValue = vi.fn().mockRejectedValue(error);
@@ -142,6 +180,8 @@ describe('m-bean-attribute.vue', () => {
     await waitFor(() => {
       expect(onSaveValue).toHaveBeenCalled();
     });
+    expect(screen.getByText('save failed')).toBeVisible();
+    expect(input).toBeEnabled();
   });
 
   it('disables save button if input equals value', async () => {
