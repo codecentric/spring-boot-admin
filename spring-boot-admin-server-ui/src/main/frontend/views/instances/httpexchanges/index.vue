@@ -33,7 +33,7 @@
               <span class="button is-static">
                 <span v-text="filteredExchanges.length" />
                 /
-                <span v-text="exchanges.length" />
+                <span v-text="displayedExchanges.length" />
               </span>
             </template>
           </sba-input>
@@ -143,7 +143,7 @@ export default {
     error: null,
     exchanges: [],
     newRecords: newHttpRecords(),
-    listOffset: 0,
+    pausedExchanges: null,
     faArrowsDownToLine,
     filter: {
       excludeActuator: true,
@@ -173,14 +173,15 @@ export default {
       }
       return managementPath || '/actuator';
     },
+    displayedExchanges() {
+      return this.pausedExchanges ?? this.exchanges;
+    },
     filteredExchanges() {
-      return this.filterExchanges(this.exchanges);
+      return this.filterExchanges(this.displayedExchanges);
     },
 
     visibleExchanges() {
-      return this.filterExchanges(
-        this.exchanges.slice(this.listOffset).sort((a, b) => b.compareTo(a)),
-      );
+      return this.filteredExchanges.slice().sort((a, b) => b.compareTo(a));
     },
 
     listedExchanges() {
@@ -205,19 +206,18 @@ export default {
       if (this.exchanges.length > value) {
         this.exchanges = Object.freeze(this.exchanges.slice(0, value));
       }
-    }, 250),
-    autoFollow: function (value) {
-      if (value) {
-        this.showNewExchanges();
+      if (this.pausedExchanges?.length > value) {
+        this.pausedExchanges = this.pausedExchanges.slice(0, value);
       }
+    }, 250),
+    autoFollow(value) {
+      // Polls replace the array, so a paused view can retain its own bounded window.
+      this.pausedExchanges = value ? null : this.exchanges;
     },
   },
   methods: {
     selectTimeRange(selection) {
       this.selection = selection;
-    },
-    showNewExchanges() {
-      this.listOffset = 0;
     },
     async fetchHttpExchanges() {
       const response = await this.instance.fetchHttpExchanges();
@@ -235,15 +235,12 @@ export default {
           next: (exchanges) => {
             this.hasLoaded = true;
             if (!exchanges.length) return;
-            if (this.exchanges.length > 0) {
-              this.listOffset += exchanges.length;
-            }
             this.exchanges = [...exchanges, ...this.exchanges].slice(
               0,
               this.limit ?? 1000,
             );
-            if (this.autoFollow && exchanges.length > 0) {
-              this.showNewExchanges();
+            if (!this.autoFollow && !this.pausedExchanges?.length) {
+              this.pausedExchanges = this.exchanges;
             }
           },
           error: (error) => {
