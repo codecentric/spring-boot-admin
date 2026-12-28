@@ -17,6 +17,7 @@
 package de.codecentric.boot.admin.client.registration;
 
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledFuture;
 
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import org.springframework.web.context.ConfigurableWebApplicationContext;
 import org.springframework.web.context.WebApplicationContext;
 
 import static java.time.Duration.ZERO;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
@@ -94,6 +96,37 @@ class RegistrationApplicationListenerTest {
 		verify(scheduler).scheduleAtFixedRate(isA(Runnable.class), eq(Duration.ofSeconds(10)));
 
 		listener.stopRegisterTask();
+		verify(task).cancel(true);
+	}
+
+	@Test
+	void stop_should_cancel_a_registration_that_is_still_being_scheduled() throws InterruptedException {
+		ThreadPoolTaskScheduler scheduler = mock(ThreadPoolTaskScheduler.class);
+		RegistrationApplicationListener listener = new RegistrationApplicationListener(
+				mock(ApplicationRegistrator.class), scheduler);
+		ScheduledFuture<?> task = mock(ScheduledFuture.class);
+		CountDownLatch scheduling = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		when(scheduler.scheduleAtFixedRate(isA(Runnable.class), eq(Duration.ofSeconds(10)))).then((invocation) -> {
+			scheduling.countDown();
+			release.await();
+			return task;
+		});
+
+		Thread start = new Thread(listener::startRegisterTask);
+		Thread stop = new Thread(listener::stopRegisterTask);
+		start.start();
+		try {
+			await().until(() -> scheduling.getCount() == 0);
+			stop.start();
+			await().until(() -> !stop.isAlive() || stop.getState() == Thread.State.BLOCKED);
+		}
+		finally {
+			release.countDown();
+			start.join();
+			stop.join();
+		}
+
 		verify(task).cancel(true);
 	}
 
