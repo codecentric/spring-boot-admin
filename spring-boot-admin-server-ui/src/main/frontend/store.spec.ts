@@ -116,6 +116,43 @@ describe('store', () => {
   });
 });
 
+describe('application lookup by instance', () => {
+  it('resolves dashboard rows without scanning every application', () => {
+    const store = new ApplicationStore();
+    const apps = Array.from(
+      { length: 600 },
+      (_, i) =>
+        new Application({ name: 'app-' + i, instances: [{ id: 'id-' + i }] }),
+    );
+    const find = vi.spyOn(Application.prototype, 'findInstance');
+    try {
+      store.updateApplications(apps);
+      apps.forEach((app) =>
+        expect(store.findApplicationByInstanceId(app.instances[0].id)).toBe(
+          app,
+        ),
+      );
+      expect(find.mock.calls.length).toBe(0);
+    } finally {
+      find.mockRestore();
+    }
+  });
+
+  it('drops old instance IDs when replicas change or an application disappears', () => {
+    const store = new ApplicationStore();
+    const orders = (...ids: string[]) =>
+      new Application({ name: 'orders', instances: ids.map((id) => ({ id })) });
+    store.updateApplications([orders('a', 'b')]);
+    const updated = orders('b', 'c');
+    store.updateApplications([updated]);
+    expect(store.findApplicationByInstanceId('a')).toBeUndefined();
+    expect(store.findApplicationByInstanceId('b')).toBe(updated);
+    expect(store.findApplicationByInstanceId('c')).toBe(updated);
+    store.updateApplications([orders()]);
+    expect(store.findApplicationByInstanceId('c')).toBeUndefined();
+  });
+});
+
 describe('store listeners', () => {
   it('removes the first registered listener', () => {
     const store = new ApplicationStore();
