@@ -125,13 +125,17 @@ public abstract class ConcurrentMapEventStore extends InstanceEventPublisher imp
 			compact(newEvents);
 		}
 
-		if (eventLog.replace(id, oldEvents, newEvents)) {
+		if (replaceEvents(id, oldEvents, newEvents)) {
 			log.debug("Events appended to log {}", events);
 			return true;
 		}
 
 		log.debug("Unsuccessful attempt append the events {} ", events);
 		return false;
+	}
+
+	protected boolean replaceEvents(InstanceId id, List<InstanceEvent> oldEvents, List<InstanceEvent> newEvents) {
+		return this.eventLog.replace(id, oldEvents, newEvents);
 	}
 
 	private void pruneObsoleteInfoUpdatedEvents(List<InstanceEvent> events) {
