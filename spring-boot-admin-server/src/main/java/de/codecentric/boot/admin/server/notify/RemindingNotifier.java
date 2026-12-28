@@ -75,14 +75,20 @@ public class RemindingNotifier extends AbstractEventNotifier {
 	@Override
 	public Mono<Void> doNotify(InstanceEvent event, Instance instance) {
 		return Mono.defer(() -> {
-			this.latestVersions.merge(event.getInstance(), event.getVersion(), Math::max);
+			if (shouldStartReminder(event) || shouldEndReminder(event)) {
+				this.latestVersions.merge(event.getInstance(), event.getVersion(), Math::max);
+			}
 			return this.delegate.notify(event);
 		}).doOnTerminate(() -> {
 			if (shouldEndReminder(event)) {
-				this.reminders.remove(event.getInstance());
+				this.reminders.computeIfPresent(event.getInstance(),
+						(id, current) -> (current.event.getVersion() > event.getVersion()) ? current : null);
 			}
-			else if (shouldStartReminder(event) && !isSuperseded(event)) {
+			else if (shouldStartReminder(event)) {
 				this.reminders.compute(event.getInstance(), (id, current) -> {
+					if (isSuperseded(event)) {
+						return current;
+					}
 					if (current == null) {
 						return new Reminder(event);
 					}
