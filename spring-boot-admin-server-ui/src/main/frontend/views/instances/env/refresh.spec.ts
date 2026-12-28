@@ -63,9 +63,54 @@ describe('Refresh', () => {
     const confirmButton = await screen.findByText('Confirm');
     await userEvent.click(confirmButton);
 
-    expect(screen.findByText('Refreshed configurations:')).toBeDefined();
-    expect(screen.findByText('spring.redis.host')).toBeDefined();
-    expect(screen.findByText('spring.datasource.url')).toBeDefined();
+    expect(
+      await screen.findByText('instances.env.refreshed_configurations'),
+    ).toBeVisible();
+    expect(screen.getAllByText('spring.redis.host')).toHaveLength(1);
+    expect(screen.getAllByText('spring.datasource.url')).toHaveLength(1);
+  });
+
+  it('reports failed replicas alongside the properties that did refresh', async () => {
+    refreshApplicationContext.mockResolvedValueOnce({
+      data: [
+        { instanceId: 'a', status: 200, body: '["spring.redis.host"]' },
+        { instanceId: 'b', status: 503, body: '{"error":"Unavailable"}' },
+        { instanceId: 'c', status: 502, body: 'Bad Gateway' },
+        { instanceId: 'd', status: 200, body: 'invalid' },
+        { instanceId: 'e', status: 204 },
+      ],
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Instance' }));
+    await userEvent.click(screen.getByText('instances.env.context_refresh'));
+    await userEvent.click(await screen.findByText('Confirm'));
+
+    expect(await screen.findByText('spring.redis.host')).toBeVisible();
+    expect(screen.getByText('b (HTTP 503)')).toBeVisible();
+    expect(screen.getByText('c (HTTP 502)')).toBeVisible();
+    expect(screen.getByText('d')).toBeVisible();
+    expect(screen.queryByText('e')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('instances.env.context_refreshed'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('does not report success when every replica rejects the refresh', async () => {
+    refreshApplicationContext.mockResolvedValueOnce({
+      data: [{ instanceId: 'offline', status: 503 }],
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Instance' }));
+    await userEvent.click(screen.getByText('instances.env.context_refresh'));
+    await userEvent.click(await screen.findByText('Confirm'));
+
+    expect(await screen.findByText('offline (HTTP 503)')).toBeVisible();
+    expect(
+      screen.queryByText('instances.env.refreshed_configurations'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('instances.env.context_refreshed'),
+    ).not.toBeInTheDocument();
   });
 
   it('shows the changed configurations for all instances', async () => {
@@ -82,10 +127,12 @@ describe('Refresh', () => {
     const confirmButton = await screen.findByText('Confirm');
     await userEvent.click(confirmButton);
 
-    expect(screen.findByText('Refreshed configurations:')).toBeDefined();
-    expect(screen.findByText('spring.redis.host')).toBeDefined();
-    expect(screen.findByText('spring.datasource.url')).toBeDefined();
-    expect(screen.findByText('instanceId: 123')).toBeDefined();
-    expect(screen.findByText('instanceId: 456')).toBeDefined();
+    expect(
+      await screen.findByText('instances.env.refreshed_configurations'),
+    ).toBeVisible();
+    expect(screen.getAllByText('spring.redis.host')).toHaveLength(2);
+    expect(screen.getAllByText('spring.datasource.url')).toHaveLength(2);
+    expect(screen.getByText('instanceId: 123')).toBeVisible();
+    expect(screen.getByText('instanceId: 456')).toBeVisible();
   });
 });
