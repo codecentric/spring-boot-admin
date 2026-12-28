@@ -31,6 +31,7 @@ describe('Applications', () => {
     // @ts-ignore
     useApplicationStore.mockReturnValue({
       applicationStore: {
+        reload: vi.fn(),
         findApplicationByInstanceId: (id: string) => {
           return applications.value.find((a) => {
             return a.instances.some((i) => i.id === id);
@@ -244,7 +245,7 @@ describe('Applications', () => {
         );
       });
 
-      it('clicking the refresh button invokes Application.refreshApplications', async () => {
+      it('reloads the list after requesting service discovery', async () => {
         const refreshSpy = vi.spyOn(Application, 'refreshApplications');
 
         const refreshButton = screen.getByTitle('Refresh applications');
@@ -257,6 +258,9 @@ describe('Applications', () => {
 
         await waitFor(() => {
           expect(refreshSpy).toHaveBeenCalled();
+          expect(
+            useApplicationStore().applicationStore.reload,
+          ).toHaveBeenCalledOnce();
         });
       });
 
@@ -283,6 +287,9 @@ describe('Applications', () => {
           expect(consoleErrorSpy).toHaveBeenCalled();
         });
 
+        expect(
+          useApplicationStore().applicationStore.reload,
+        ).not.toHaveBeenCalled();
         consoleErrorSpy.mockRestore();
       });
     });

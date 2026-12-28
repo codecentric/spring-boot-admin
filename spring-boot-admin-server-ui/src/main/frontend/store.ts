@@ -59,6 +59,7 @@ export default class ApplicationStore {
   private _applications: Map<string, Application> = new Map();
   private applications: Application[] = [];
   private subscription: Subscription = null;
+  private reloadChanges: Set<string> | null = null;
 
   addEventListener(type: string, listener: ApplicationStoreListener) {
     if (type in this._listeners) {
@@ -93,6 +94,7 @@ export default class ApplicationStore {
     }
     const list = defer(() => Application.list()).pipe(
       tap(({ data }) => {
+        this.reloadChanges = null;
         this._dispatchEvent('connected');
         this.replaceApplications(data);
       }),
@@ -117,15 +119,38 @@ export default class ApplicationStore {
       .subscribe();
   }
 
-  private replaceApplications(applications: Application[]) {
+  async reload() {
+    // Keep the stream open and let live updates win over the in-flight snapshot.
+    const changes = new Set<string>();
+    this.reloadChanges = changes;
+    try {
+      const { data } = await Application.list();
+      if (this.reloadChanges === changes) {
+        this.replaceApplications(data, changes);
+      }
+    } finally {
+      if (this.reloadChanges === changes) {
+        this.reloadChanges = null;
+      }
+    }
+  }
+
+  private replaceApplications(
+    applications: Application[],
+    changes?: Set<string>,
+  ) {
     const names = new Set(applications.map((application) => application.name));
     for (const [name, application] of this._applications) {
-      if (!names.has(name)) {
+      if (!names.has(name) && !changes?.has(name)) {
         this._applications.delete(name);
         this._dispatchEvent('removed', application);
       }
     }
-    this.updateApplications(applications);
+    this.updateApplications(
+      changes
+        ? applications.filter((app) => !changes.has(app.name))
+        : applications,
+    );
   }
 
   updateApplications(applications: Application[]) {
@@ -135,6 +160,7 @@ export default class ApplicationStore {
   }
 
   updateApplication(application: Application) {
+    this.reloadChanges?.add(application.name);
     const oldApplication = this._applications.get(application.name);
     if (!oldApplication && application.instances.length > 0) {
       this._applications.set(application.name, application);
@@ -149,6 +175,7 @@ export default class ApplicationStore {
   }
 
   stop() {
+    this.reloadChanges = null;
     if (this.subscription && !this.subscription.closed) {
       try {
         this.subscription.unsubscribe();
