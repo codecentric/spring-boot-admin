@@ -55,6 +55,8 @@ import de.codecentric.boot.admin.server.notify.filter.AbstractContentNotifier;
 @Slf4j
 public class FeiShuNotifier extends AbstractContentNotifier {
 
+	private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
+
 	private RestTemplate restTemplate;
 
 	/**
@@ -199,8 +201,7 @@ public class FeiShuNotifier extends AbstractContentNotifier {
 
 	private String toJsonString(Object o) {
 		try {
-			JsonMapper jsonMapper = JsonMapper.builder().build();
-			return jsonMapper.writeValueAsString(o);
+			return JSON_MAPPER.writeValueAsString(o);
 		}
 		catch (Exception ex) {
 			log.warn("Failed to serialize JSON object", ex);
