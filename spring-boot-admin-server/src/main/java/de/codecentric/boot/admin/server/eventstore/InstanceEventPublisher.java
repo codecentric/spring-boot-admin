@@ -29,6 +29,14 @@ import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 
 public class InstanceEventPublisher implements Publisher<InstanceEvent> {
 
+	/**
+	 * Number of events to buffer for a subscriber whose demand depends on a remote
+	 * client. All subscribers share the same upstream, which only advances when each of
+	 * them has requested more events. Such a subscriber must therefore be decoupled by a
+	 * bounded buffer, otherwise a single client that stops reading stalls everyone else.
+	 */
+	public static final int SLOW_SUBSCRIBER_BUFFER_SIZE = 8192;
+
 	private static final Logger log = LoggerFactory.getLogger(InstanceEventPublisher.class);
 
 	private final Flux<InstanceEvent> publishedFlux;

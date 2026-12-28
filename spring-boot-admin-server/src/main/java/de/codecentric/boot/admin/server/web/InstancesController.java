@@ -42,6 +42,7 @@ import de.codecentric.boot.admin.server.domain.entities.Instance;
 import de.codecentric.boot.admin.server.domain.events.InstanceEvent;
 import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.domain.values.Registration;
+import de.codecentric.boot.admin.server.eventstore.InstanceEventPublisher;
 import de.codecentric.boot.admin.server.eventstore.InstanceEventStore;
 import de.codecentric.boot.admin.server.services.HealthGroupsCache;
 import de.codecentric.boot.admin.server.services.InstanceRegistry;
@@ -167,7 +168,10 @@ public class InstancesController {
 	 */
 	@GetMapping(path = "/instances/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public Flux<ServerSentEvent<InstanceEvent>> eventStream() {
-		return Flux.from(eventStore).map((event) -> ServerSentEvent.builder(event).build()).mergeWith(ping());
+		return Flux.from(eventStore)
+			.onBackpressureBuffer(InstanceEventPublisher.SLOW_SUBSCRIBER_BUFFER_SIZE)
+			.map((event) -> ServerSentEvent.builder(event).build())
+			.mergeWith(ping());
 	}
 
 	/**
@@ -180,6 +184,7 @@ public class InstancesController {
 	public Flux<ServerSentEvent<Instance>> instanceStream(@PathVariable String id) {
 		return Flux.from(eventStore)
 			.filter((event) -> event.getInstance().equals(InstanceId.of(id)))
+			.onBackpressureBuffer(InstanceEventPublisher.SLOW_SUBSCRIBER_BUFFER_SIZE)
 			.flatMap((event) -> registry.getInstance(event.getInstance()))
 			.map((event) -> ServerSentEvent.builder(event).build())
 			.mergeWith(ping());
