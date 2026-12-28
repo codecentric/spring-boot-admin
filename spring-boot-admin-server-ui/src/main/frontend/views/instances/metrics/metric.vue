@@ -119,7 +119,7 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import moment from 'moment';
 import prettyBytes from 'pretty-bytes';
-import { take } from 'rxjs/operators';
+import { exhaustMap, take } from 'rxjs/operators';
 import { useI18n } from 'vue-i18n';
 
 import SbaIconButton from '@/components/sba-icon-button.vue';
@@ -299,7 +299,7 @@ export default {
     createSubscription() {
       return timer(0, 2500)
         .pipe(
-          concatMap(this.fetchAllTags),
+          exhaustMap(this.fetchAllTags),
           retryWhen((err) => err.pipe(delay(1000), take(2))),
         )
         .subscribe();
