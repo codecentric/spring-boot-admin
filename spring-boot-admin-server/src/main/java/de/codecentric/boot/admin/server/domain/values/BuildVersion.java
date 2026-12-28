@@ -81,8 +81,8 @@ public final class BuildVersion implements Serializable, Comparable<BuildVersion
 
 			while (s1.hasNext() && s2.hasNext()) {
 				int c;
-				if (s1.hasNextInt() && s2.hasNextInt()) {
-					c = Integer.compare(s1.nextInt(), s2.nextInt());
+				if (s1.hasNextBigInteger() && s2.hasNextBigInteger()) {
+					c = s1.nextBigInteger().compareTo(s2.nextBigInteger());
 				}
 				else {
 					c = s1.next().compareTo(s2.next());

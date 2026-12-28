@@ -68,6 +68,13 @@ class BuildVersionTest {
 		assertThat(doCompare("1.0.0-beta1", "1.0.0-beta2")).isEqualTo(-1);
 	}
 
+	@Test
+	void should_compare_large_build_numbers_numerically() {
+		assertThat(doCompare("1.0.9", "1.0.202501011230")).isNegative();
+		assertThat(doCompare("1.0.10000000000", "1.0.9999999999")).isPositive();
+		assertThat(doCompare("1.0.202501011230-rc1", "1.0.202501011230-rc2")).isNegative();
+	}
+
 	private int doCompare(String v1, String v2) {
 		return BuildVersion.valueOf(v1).compareTo(BuildVersion.valueOf(v2));
 	}
