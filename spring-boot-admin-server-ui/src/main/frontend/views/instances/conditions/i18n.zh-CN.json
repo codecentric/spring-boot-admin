@@ -1,0 +1,13 @@
+{
+  "instances": {
+    "conditions": {
+      "label": "条件评估",
+      "positive-matches": "匹配的条件",
+      "negative-matches": "未匹配的条件",
+      "condition": "条件",
+      "message": "消息",
+      "not-matched": "未匹配",
+      "matched": "已匹配"
+    }
+  }
+}

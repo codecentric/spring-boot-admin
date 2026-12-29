@@ -6,6 +6,7 @@
       "domains": "域",
       "execute": "运行",
       "executing": "运行中...",
+      "execute_modal_header": "确定要执行<code>{name}</code>吗？",
       "execution_failed": "运行失败。",
       "execution_successful": "运行成功。",
       "mbeans": "可管理资源"

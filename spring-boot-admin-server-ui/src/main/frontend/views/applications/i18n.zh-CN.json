@@ -1,27 +1,66 @@
 {
   "applications": {
+    "actions": {
+      "journal": "日志",
+      "notification_filters": "通知过滤器",
+      "refresh_applications": "刷新应用",
+      "restart": "重启",
+      "shutdown": "关闭",
+      "switch_to_grouping_by_application": "将同名实例聚合为应用",
+      "switch_to_grouping_by_group": "按分组名称归类实例",
+      "unregister": "取消注册"
+    },
     "all_up": "全部在线",
+    "all_down": "全部离线",
+    "all_unknown": "全部状态未知",
+    "some_unknown": "部分实例状态未知",
     "applications": "应用数",
+    "fetching_notification_filters_failed": "获取通知过滤器失败。",
+    "notification_filter": {
+      "none": "未设置通知过滤器。",
+      "removed": "通知过滤器已移除。"
+    },
     "instances": "实例数",
     "some_down": "离线实例",
     "last_update": "最后更新",
     "loading_applications": "应用加载中...",
     "no_applications_registered": "暂无应用注册。",
-    "notifications_suppressed_for": "Notifications on <code>{name}</code> are suppressed for",
+    "notifications_suppressed_for": "<code>{name}</code>的通知已屏蔽，时长为",
     "restricted": "受限的",
     "server_connection_failed": "服务连接失败。",
-    "suppress_notifications_on": "Suppress notifications on <code>{name}</code> for",
+    "suppress_notifications_on": "屏蔽<code>{name}</code>的通知，时长为",
     "status": "实例状态",
     "label": "应用",
     "up": "在线",
-    "shutdown": "Shutdown application <code>{name}</code>?",
-    "restart": "Restart application <code>{name}</code>?",
-    "restarted": "Successfully restarted application <code>{name}</code>"
+    "down": "离线",
+    "offline": "不在线",
+    "shutdown": "确定要关闭应用<code>{name}</code>吗？",
+    "shutdown_successful": "应用{name}已成功关闭。",
+    "shutdown_failed": "关闭应用{name}失败。",
+    "refreshed": "应用已刷新。",
+    "restart": "确定要重启应用<code>{name}</code>吗？",
+    "restarted": "应用<code>{name}</code>已成功重启。",
+    "restart_failed": "重启应用{name}失败（{error}）。",
+    "unregister": "确定要取消注册应用<code>{name}</code>吗？",
+    "unregister_successful": "应用<code>{name}</code>已成功取消注册。",
+    "unregister_failed": "取消注册应用<code>{name}</code>失败（{error}）。"
   },
   "instances": {
-    "shutdown": "Shutdown instance <code>{name}</code>?",
+    "shutdown": "确定要关闭实例<code>{name}</code>吗？",
+    "shutdown_successful": "实例{name}已成功关闭。",
+    "shutdown_failed": "关闭实例{name}失败。",
     "open_details": "打开实例详情",
-    "restart": "Restart instance <code>{name}</code>?",
-    "restarted": "Successfully restarted instance"
+    "restart": "确定要重启实例<code>{name}</code>吗？",
+    "restarted": "实例{name}已成功重启。",
+    "restart_failed": "重启实例{name}失败（{error}）。",
+    "unregister": "确定要取消注册实例<code>{name}</code>吗？",
+    "unregister_successful": "实例<code>{name}</code>已成功取消注册。",
+    "unregister_failed": "取消注册实例<code>{name}</code>失败（{error}）。"
+  },
+  "notification_filter_center": {
+    "description": "以下应用或实例的通知将被屏蔽。"
+  },
+  "filter": {
+    "no_results": "没有符合筛选条件的结果。"
   }
 }

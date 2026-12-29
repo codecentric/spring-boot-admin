@@ -4,6 +4,7 @@
     "logout_successful": "注销成功",
     "remember_me": "记住用户",
     "error": {
+      "login_required": "需要登录才能访问该资源<em>（错误码：{code}）</em>。",
       "invalid_username_or_password": "无效的用户名或密码"
     },
     "placeholder": {

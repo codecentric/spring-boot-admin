@@ -5,6 +5,10 @@
       "manager": "环境管理",
       "active_profile": "配置文件",
       "context_refresh": "刷新内容",
+      "bus_refresh": "Spring Cloud Bus刷新",
+      "bus_refresh_success": "Spring Cloud Bus已成功刷新。",
+      "bus_refresh_failure": "失败：无法触发Spring Cloud Bus刷新！",
+      "bus_refresh_title": "向已配置的Spring Cloud Bus发送刷新消息，由其广播给所有正在监听的节点",
       "context_refresh_failed": "失败",
       "context_refreshed": "内容已刷新",
       "context_reset": "重置",
@@ -15,9 +19,10 @@
       "context_updated": "已更新",
       "no_properties": "属性未设置。",
       "title": "环境管理",
-      "refresh": "Refresh environment",
-      "application": "Application",
-      "instance": "Instance"
+      "refresh": "刷新环境",
+      "application": "应用",
+      "instance": "实例",
+      "refreshed_configurations": "已刷新的配置："
     }
   }
 }

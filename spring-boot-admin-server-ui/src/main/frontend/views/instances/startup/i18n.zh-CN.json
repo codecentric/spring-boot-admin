@@ -1,0 +1,13 @@
+{
+  "instances": {
+    "startup": {
+      "label": "启动",
+      "expand_all": "全部展开",
+      "column": {
+        "name": "名称",
+        "duration": "耗时（毫秒）",
+        "details": "详情"
+      }
+    }
+  }
+}

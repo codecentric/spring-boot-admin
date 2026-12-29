@@ -1,6 +1,8 @@
 {
   "instances": {
     "httpexchanges": {
+      "auto_follow": "自动更新",
+      "label": "HTTP交换记录",
       "chart": {
         "avg_time": "平均时长",
         "max_time": "最大时长",
@@ -9,6 +11,8 @@
         "successful_requests": "请求成功",
         "total_requests": "请求总数"
       },
+      "content": "内容类型 / 大小",
+      "limit": "显示条数",
       "filter": {
         "client_errors": "客户端错误",
         "exclude_actuator": "排除 {actuator}/**",
@@ -16,10 +20,12 @@
         "success": "请求成功"
       },
       "method": "方法",
+      "no_data": "没有可显示的数据。",
       "status": "状态",
       "time": "时长",
       "timestamp": "时间戳",
-      "uri": "路径"
+      "uri": "路径",
+      "uri_parts": "名称"
     }
   }
 }

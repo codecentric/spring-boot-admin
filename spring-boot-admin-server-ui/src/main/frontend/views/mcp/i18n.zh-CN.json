@@ -1,0 +1,17 @@
+{
+  "mcp": {
+    "title": "MCP服务器",
+    "label": "MCP服务器",
+    "description": "此Spring Boot Admin服务器在/mcp路径下暴露了一个MCP（模型上下文协议）端点。AI助手和MCP客户端可以连接该端点，并使用以下工具来查看和管理已注册的Spring Boot应用。",
+    "loading": "工具加载中...",
+    "error": "工具加载失败",
+    "toolCount": "共{count}个可用工具",
+    "param": "参数",
+    "type": "类型",
+    "paramDescription": "描述",
+    "required": "必填",
+    "yes": "是",
+    "no": "否",
+    "noParams": "无参数"
+  }
+}
