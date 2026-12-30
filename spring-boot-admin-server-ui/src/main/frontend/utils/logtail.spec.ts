@@ -68,3 +68,31 @@ it('follows decoded bytes when a proxy compresses a full response', async () => 
     subscription.unsubscribe();
   }
 });
+
+it('drains a partial range even when the file has stopped growing', async () => {
+  vi.useFakeTimers();
+  const partial = (range: string, data: string) => ({
+    status: 206,
+    headers: new Headers({ 'content-range': 'bytes ' + range }),
+    data,
+  });
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(partial('0-3/4', 'one\n'))
+    .mockResolvedValueOnce(partial('3-8/14', '\ntwo\nt'))
+    .mockResolvedValueOnce(partial('7-13/14', '\nthree\n'))
+    .mockResolvedValue(partial('13-13/14', '\n'));
+  const lines: string[] = [];
+  const subscription = logtail(get, 100).subscribe((event) => {
+    if (event.type === StreamType.Data) lines.push(event.addendum);
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(300);
+    expect(lines).toEqual(['one\n', 'two\n', 'three\n']);
+    expect(
+      get.mock.calls.slice(1).map(([request]) => request.headers.range),
+    ).toEqual(['bytes=3-', 'bytes=7-', 'bytes=13-']);
+  } finally {
+    subscription.unsubscribe();
+  }
+});
