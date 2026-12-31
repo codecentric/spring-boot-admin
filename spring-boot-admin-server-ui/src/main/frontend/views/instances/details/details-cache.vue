@@ -79,7 +79,6 @@
 </template>
 
 <script>
-import moment from 'moment';
 import { Subject } from 'rxjs';
 import { take, takeUntil } from 'rxjs/operators';
 
@@ -91,6 +90,7 @@ import sbaConfig from '@/sba-config';
 import Instance from '@/services/instance';
 import { concatMap, delay, map, retryWhen, timer } from '@/utils/rxjs';
 import cacheChart from '@/views/instances/details/cache-chart';
+import { appendChartSample } from '@/views/instances/details/chartHistory';
 
 export default {
   components: { SbaAccordion, sbaAlert, cacheChart },
@@ -233,7 +233,7 @@ export default {
             this.hasLoaded = true;
             this.current = data;
             if (Number.isFinite(data.hit) && Number.isFinite(data.miss)) {
-              this.chartData.push({ ...data, timestamp: moment().valueOf() });
+              this.chartData = appendChartSample(this.chartData, data);
             }
           },
           error: (error) => {
