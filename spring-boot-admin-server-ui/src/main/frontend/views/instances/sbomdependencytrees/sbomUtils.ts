@@ -6,8 +6,15 @@ export type SbomDependency = {
 };
 
 // remove the path before the first forward slash and remove any query parameters after the first question mark from a ref.
-export const normalizeNodeName = (name: string): string =>
-  name.replace(/^[^\/]*\//, '').replace(/\?.*$/, '');
+// The remaining label is percent-decoded (e.g. %40 -> @), unless it is not valid percent-encoding.
+export const normalizeNodeName = (name: string): string => {
+  const label = name.replace(/^[^\/]*\//, '').replace(/\?.*$/, '');
+  try {
+    return decodeURIComponent(label);
+  } catch {
+    return label;
+  }
+};
 
 type SbomComponent = {
   'bom-ref'?: string;
