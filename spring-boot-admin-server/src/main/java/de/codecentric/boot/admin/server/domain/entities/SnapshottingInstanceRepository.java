@@ -17,6 +17,7 @@
 package de.codecentric.boot.admin.server.domain.entities;
 
 import java.util.Comparator;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -48,6 +49,8 @@ public class SnapshottingInstanceRepository extends EventsourcingInstanceReposit
 
 	private final ConcurrentMap<InstanceId, Instance> snapshots = new ConcurrentHashMap<>();
 
+	private final ConcurrentMap<String, Set<InstanceId>> instancesByName = new ConcurrentHashMap<>();
+
 	private final Set<InstanceId> outdatedSnapshots = ConcurrentHashMap.newKeySet();
 
 	private final InstanceEventStore eventStore;
@@ -62,6 +65,14 @@ public class SnapshottingInstanceRepository extends EventsourcingInstanceReposit
 	@Override
 	public Flux<Instance> findAll() {
 		return Mono.fromSupplier(this.snapshots::values).flatMapIterable(Function.identity());
+	}
+
+	@Override
+	public Flux<Instance> findByName(String name) {
+		return Flux.defer(() -> Flux.fromIterable(this.instancesByName.getOrDefault(name, Set.of())))
+			.mapNotNull(this.snapshots::get)
+			// An instance can move or deregister while the result is being consumed.
+			.filter((instance) -> instance.isRegistered() && name.equals(instance.getRegistration().getName()));
 	}
 
 	@Override
@@ -107,6 +118,7 @@ public class SnapshottingInstanceRepository extends EventsourcingInstanceReposit
 		return super.find(id).map((instance) -> this.snapshots.compute(id, (key, snapshot) -> {
 			// check if the loaded version hasn't been already outdated by a snapshot
 			if (snapshot == null || instance.getVersion() >= snapshot.getVersion()) {
+				updateNameIndex(snapshot, instance);
 				return instance;
 			}
 			else {
@@ -115,12 +127,36 @@ public class SnapshottingInstanceRepository extends EventsourcingInstanceReposit
 		}));
 	}
 
+	// Called inside snapshots.compute so updates for the same id stay ordered.
+	private void updateNameIndex(@Nullable Instance previous, Instance current) {
+		String oldName = (previous != null && previous.isRegistered()) ? previous.getRegistration().getName() : null;
+		String newName = current.isRegistered() ? current.getRegistration().getName() : null;
+		if (Objects.equals(oldName, newName)) {
+			return;
+		}
+		if (oldName != null) {
+			this.instancesByName.computeIfPresent(oldName, (name, ids) -> {
+				ids.remove(current.getId());
+				return ids.isEmpty() ? null : ids;
+			});
+		}
+		if (newName != null) {
+			this.instancesByName.compute(newName, (name, ids) -> {
+				Set<InstanceId> members = (ids != null) ? ids : ConcurrentHashMap.newKeySet();
+				members.add(current.getId());
+				return members;
+			});
+		}
+	}
+
 	protected void updateSnapshot(InstanceEvent event) {
 		try {
 			this.snapshots.compute(event.getInstance(), (key, old) -> {
 				Instance instance = (old != null) ? old : Instance.create(key);
 				if (event.getVersion() > instance.getVersion()) {
-					return instance.apply(event);
+					Instance updated = instance.apply(event);
+					updateNameIndex(instance, updated);
+					return updated;
 				}
 				return instance;
 			});

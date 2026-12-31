@@ -81,8 +81,38 @@ class SnapshottingInstanceRepositoryTest extends AbstractInstanceRepositoryTest 
 		this.repository.start();
 
 		StepVerifier.create(this.repository.findAll()).expectNextCount(instanceCount).verifyComplete();
+		StepVerifier.create(this.repository.findByName("app")).expectNextCount(instanceCount).verifyComplete();
 		StepVerifier.create(this.repository.save(this.instance)).expectNext(this.instance).verifyComplete();
 		StepVerifier.create(this.repository.find(this.instance.getId())).expectNext(this.instance).verifyComplete();
+	}
+
+	@Test
+	void should_find_replicas_without_scanning_other_applications() {
+		Instance replica = Instance.create(InstanceId.of("app-2")).register(this.instance.getRegistration());
+		SnapshottingInstanceRepository snapshots = spy(this.repository);
+		Flux<Instance> byName = snapshots.findByName("app");
+		StepVerifier.create(byName).verifyComplete();
+		StepVerifier.create(this.repository.save(this.instance).then(this.repository.save(replica)))
+			.expectNextCount(1)
+			.verifyComplete();
+
+		StepVerifier.create(byName.collectList())
+			.assertNext((instances) -> assertThat(instances).containsExactlyInAnyOrder(this.instance, replica))
+			.verifyComplete();
+		verify(snapshots, never()).findAll();
+
+		Instance down = this.instance.clearUnsavedEvents().withStatusInfo(StatusInfo.ofDown());
+		StepVerifier.create(this.repository.save(down)).expectNextCount(1).verifyComplete();
+
+		Instance moved = replica.clearUnsavedEvents().register(Registration.create("other", "https://health").build());
+		StepVerifier.create(this.repository.save(moved)).expectNextCount(1).verifyComplete();
+		StepVerifier.create(byName).expectNext(down).verifyComplete();
+		StepVerifier.create(snapshots.findByName("other")).expectNext(moved).verifyComplete();
+
+		StepVerifier.create(this.repository.save(down.clearUnsavedEvents().deregister()))
+			.expectNextCount(1)
+			.verifyComplete();
+		StepVerifier.create(byName).verifyComplete();
 	}
 
 	@Test
@@ -226,6 +256,7 @@ class SnapshottingInstanceRepositoryTest extends AbstractInstanceRepositoryTest 
 		StepVerifier.create(this.repository.save(this.instance)).verifyError(OptimisticLockingException.class);
 		// when
 		StepVerifier.create(this.repository.find(this.instance.getId())).expectNext(this.instance).verifyComplete();
+		StepVerifier.create(this.repository.findByName("app")).expectNext(this.instance).verifyComplete();
 	}
 
 	@Test
