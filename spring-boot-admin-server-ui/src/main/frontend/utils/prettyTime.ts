@@ -50,10 +50,10 @@ export const usePrettyTime = () => {
     const duration = moment.duration(time);
 
     const output = {
-      [PrettyTimeUnit.years]: Math.floor(duration.asYears()),
-      [PrettyTimeUnit.months]: Math.floor(duration.asMonths()),
-      [PrettyTimeUnit.weeks]: Math.floor(duration.asWeeks()),
-      [PrettyTimeUnit.days]: Math.floor(duration.asDays()),
+      [PrettyTimeUnit.years]: duration.years(),
+      [PrettyTimeUnit.months]: duration.months(),
+      [PrettyTimeUnit.weeks]: Math.floor(duration.days() / 7),
+      [PrettyTimeUnit.days]: duration.days() % 7,
       [PrettyTimeUnit.hours]: duration.hours(),
       [PrettyTimeUnit.minutes]: duration.minutes(),
       [PrettyTimeUnit.seconds]: duration.seconds(),
