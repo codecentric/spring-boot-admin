@@ -3,6 +3,9 @@
     "scheduledtasks": {
       "label": "计划任务",
       "no_scheduledtasks": "没有计划任务。",
+      "last_execution": "上次执行",
+      "last_execution_status": "上次执行状态",
+      "next_execution": "下次执行",
       "custom": {
         "title": "自定义触发器",
         "trigger": "触发器"

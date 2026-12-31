@@ -1,5 +1,8 @@
 {
   "navbar": {
-    "logout": "注销"
+    "signedInAs": "当前用户",
+    "logout": "注销",
+    "user_menu": "{name}的用户菜单",
+    "show_children": "显示{label}下的条目"
   }
 }

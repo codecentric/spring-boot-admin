@@ -13,12 +13,15 @@
         "min_connections": "最小连接数",
         "max_connections": "最大连接数",
         "title": "数据源: {dataSource}",
-        "unlimited": "unlimited"
+        "unlimited": "无限制"
       },
       "gc": {
         "count": "总计",
+        "count_short": "#",
         "time_spent_max": "最大耗时",
+        "time_spent_max_short": "最大",
         "time_spent_total": "总耗时",
+        "time_spent_total_short": "总计",
         "title": "垃圾回收"
       },
       "health": {
@@ -50,9 +53,12 @@
         "parent_pid": "父进程ID",
         "owner": "所有者",
         "process_cpu_usage": "进程CPU使用率",
+        "process_cpu_usage_short": "CPU",
         "system_cpu_usage": "系统CPU使用率",
+        "system_cpu_usage_short": "系统",
         "title": "进程",
-        "uptime": "运行时间"
+        "uptime": "运行时间",
+        "uptime_short": "运行"
       },
       "threads": {
         "daemon": "守护线程",

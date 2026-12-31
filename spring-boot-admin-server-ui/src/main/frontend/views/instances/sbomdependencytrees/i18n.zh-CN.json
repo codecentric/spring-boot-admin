@@ -1,0 +1,13 @@
+{
+  "instances": {
+    "sbom": {
+      "label": "依赖树",
+      "legend": {
+        "title": "图例",
+        "node": "没有下级依赖的依赖项",
+        "node_with_children": "含有下级依赖的依赖项",
+        "cycle": "循环引用（已在此路径中显示）"
+      }
+    }
+  }
+}

@@ -3,9 +3,13 @@
     "loggers": {
       "label": "日志配置",
       "application": "应用",
+      "fetch_failed_some_instances": "{count} 个实例中有 {failed} 个实例的日志记录器获取失败，为这些实例配置日志记录器时很可能也会失败。",
       "filter": {
         "class_only": "只显示类",
         "configured": "已配置"
+      },
+      "group": {
+        "label": "日志组"
       },
       "instance": "实例",
       "new": "新",

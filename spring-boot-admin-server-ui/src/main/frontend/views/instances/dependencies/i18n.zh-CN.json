@@ -1,0 +1,18 @@
+{
+  "instances": {
+    "dependencies": {
+      "label": "依赖",
+      "no_data_provided": "未提供数据。请检查是否已正确配置软件物料清单（SBOM）。",
+      "list": {
+        "header": {
+          "group": "分组",
+          "name": "名称",
+          "version": "版本",
+          "publisher": "发布者",
+          "description": "描述",
+          "licenses": "许可证"
+        }
+      }
+    }
+  }
+}

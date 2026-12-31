@@ -4,10 +4,13 @@
       "title": "数据"
     },
     "insights": {
-      "title": "Insights"
+      "title": "洞察"
     },
     "instances_caches": {
       "title": "缓存"
+    },
+    "dependencies": {
+      "title": "依赖"
     },
     "jvm": {
       "title": "JVM"
@@ -20,6 +23,12 @@
     },
     "web": {
       "title": "Web"
-    }
+    },
+    "custom-link": {
+      "title": "链接"
+    },
+    "aria_label": "实例导航",
+    "expand_group": "展开{group}",
+    "collapse_group": "折叠{group}"
   }
 }
