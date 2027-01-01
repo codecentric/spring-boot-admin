@@ -1,0 +1,13 @@
+{
+  "instances": {
+    "startup": {
+      "label": "Inicialização",
+      "expand_all": "Expandir tudo",
+      "column": {
+        "name": "Nome",
+        "duration": "Duração (ms)",
+        "details": "Detalhes"
+      }
+    }
+  }
+}

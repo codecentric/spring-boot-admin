@@ -3,9 +3,13 @@
     "loggers": {
       "label": "Loggers",
       "application": "Aplicação",
+      "fetch_failed_some_instances": "Falha ao buscar os loggers de {failed} de {count} instâncias. A configuração dos loggers dessas instâncias provavelmente falhará.",
       "filter": {
         "class_only": "somente classe",
         "configured": "configurado"
+      },
+      "group": {
+        "label": "Grupos de Loggers"
       },
       "instance": "Instancia",
       "new": "novo",

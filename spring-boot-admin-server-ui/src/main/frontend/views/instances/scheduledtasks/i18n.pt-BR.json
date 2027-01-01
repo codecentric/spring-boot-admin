@@ -3,6 +3,9 @@
     "scheduledtasks": {
       "label": "Tarefas Agendados",
       "no_scheduledtasks": "Nenhuma tarefa agendada presente.",
+      "last_execution": "Última Execução",
+      "last_execution_status": "Estado da Última Execução",
+      "next_execution": "Próxima Execução",
       "custom": {
         "title": "Gatilhos personalizados",
         "trigger": "Gatilho"
@@ -12,7 +15,6 @@
         "runnable": "Executável",
         "title": "Cron"
       },
-
       "fixed_delay": {
         "initial_delay_ms": "Delay Inicial (ms)",
         "interval_ms": "Intervalo (ms)",

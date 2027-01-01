@@ -1,0 +1,8 @@
+{
+  "navbar": {
+    "signedInAs": "Conectado como",
+    "logout": "Sair",
+    "user_menu": "Menu do usuário {name}",
+    "show_children": "Exibir entradas de {label}"
+  }
+}

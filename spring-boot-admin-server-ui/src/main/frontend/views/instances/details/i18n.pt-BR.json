@@ -3,8 +3,8 @@
     "details": {
       "label": "Detalhes",
       "cache": {
-        "hit_ratio": "Hit ratio",
-        "hits": "Hits",
+        "hit_ratio": "Taxa de acertos",
+        "hits": "Acertos",
         "misses": "Falhas",
         "size": "Tamanho"
       },
@@ -17,8 +17,11 @@
       },
       "gc": {
         "count": "Contador",
+        "count_short": "#",
         "time_spent_max": "Tempo máximo gasto",
+        "time_spent_max_short": "Máx",
         "time_spent_total": "Tempo total gasto",
+        "time_spent_total_short": "Total",
         "title": "Pausas do Garbage Collection"
       },
       "health": {
@@ -50,14 +53,17 @@
         "parent_pid": "PID Pai",
         "owner": "Proprietário",
         "process_cpu_usage": "Uso de Process CPU",
+        "process_cpu_usage_short": "CPU",
         "system_cpu_usage": "Uso de System CPU",
+        "system_cpu_usage_short": "Sis",
         "title": "Processo",
-        "uptime": "Uptime"
+        "uptime": "Tempo de atividade",
+        "uptime_short": "Ativo"
       },
       "threads": {
         "daemon": "Daemon",
         "live": "Ativos",
-        "peak_live": "Peak Live",
+        "peak_live": "Pico de Ativos",
         "title": "Threads"
       }
     }

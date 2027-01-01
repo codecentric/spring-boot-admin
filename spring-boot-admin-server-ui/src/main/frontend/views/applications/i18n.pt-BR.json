@@ -1,7 +1,25 @@
 {
   "applications": {
+    "actions": {
+      "journal": "Registro",
+      "notification_filters": "Filtros de notificação",
+      "refresh_applications": "Atualizar aplicações",
+      "restart": "Reiniciar",
+      "shutdown": "Desligar",
+      "switch_to_grouping_by_application": "Agrupar instâncias iguais por aplicação",
+      "switch_to_grouping_by_group": "Agrupar instâncias pelo nome do grupo",
+      "unregister": "Desregistrar"
+    },
     "all_up": "Todas up",
+    "all_down": "Todas down",
+    "all_unknown": "Todas em estado desconhecido",
+    "some_unknown": "Algumas instâncias estão em estado desconhecido",
     "applications": "Aplicações",
+    "fetching_notification_filters_failed": "Falha ao buscar os filtros de notificação.",
+    "notification_filter": {
+      "none": "Nenhum filtro de notificação definido.",
+      "removed": "Filtro de notificação removido."
+    },
     "instances": "Instâncias",
     "some_down": "Instâncias down",
     "last_update": "Última atualização",
@@ -14,14 +32,35 @@
     "status": "Estado",
     "label": "Aplicações",
     "up": "up",
-    "shutdown": "Shutdown application <code>{name}</code>?",
-    "restart": "Restart application <code>{name}</code>?",
-    "restarted": "Successfully restarted application <code>{name}</code>"
+    "down": "down",
+    "offline": "offline",
+    "shutdown": "Desligar a aplicação <code>{name}</code>?",
+    "shutdown_successful": "Aplicação {name} desligada com sucesso.",
+    "shutdown_failed": "Falha ao desligar a aplicação {name}.",
+    "refreshed": "Aplicações atualizadas.",
+    "restart": "Reiniciar a aplicação <code>{name}</code>?",
+    "restarted": "Aplicação <code>{name}</code> reiniciada com sucesso.",
+    "restart_failed": "Falha ao reiniciar a aplicação {name} ({error}).",
+    "unregister": "Desregistrar a aplicação <code>{name}</code>?",
+    "unregister_successful": "Aplicação <code>{name}</code> desregistrada com sucesso.",
+    "unregister_failed": "Falha ao desregistrar a aplicação <code>{name}</code> ({error})."
   },
   "instances": {
-    "shutdown": "Shutdown instance <code>{name}</code>?",
+    "shutdown": "Desligar a instância <code>{name}</code>?",
+    "shutdown_successful": "Instâncias {name} desligadas com sucesso.",
+    "shutdown_failed": "Falha ao desligar as instâncias {name}.",
     "open_details": "Abrir detalhes da instância",
-    "restart": "Restart instance <code>{name}</code>?",
-    "restarted": "Successfully restarted instance"
+    "restart": "Reiniciar a instância <code>{name}</code>?",
+    "restarted": "Instância {name} reiniciada com sucesso.",
+    "restart_failed": "Falha ao reiniciar a instância {name} ({error}).",
+    "unregister": "Desregistrar a instância <code>{name}</code>?",
+    "unregister_successful": "Instância <code>{name}</code> desregistrada com sucesso.",
+    "unregister_failed": "Falha ao desregistrar a instância <code>{name}</code> ({error})."
+  },
+  "notification_filter_center": {
+    "description": "As notificações das seguintes aplicações ou instâncias serão suprimidas."
+  },
+  "filter": {
+    "no_results": "Nenhum resultado corresponde ao seu filtro."
   }
 }

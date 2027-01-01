@@ -8,7 +8,7 @@
       "principal": "Principal",
       "remote_address": "Endereço Remoto",
       "session_id": "Id de sessão",
-      "timestamp": "Timestamp",
+      "timestamp": "Data/Hora",
       "type": "Tipo",
       "label": "Log de Auditoria"
     }

@@ -6,6 +6,7 @@
       "domains": "Domínios",
       "execute": "Executar",
       "executing": "Executando...",
+      "execute_modal_header": "Executar <code>{name}</code>?",
       "execution_failed": "Falha na execução.",
       "execution_successful": "Execução bem sucedida.",
       "mbeans": "MBeans"
