@@ -256,6 +256,21 @@ describe('normalizeNodeName', () => {
     expect(normalizeNodeName(input)).toBe(expectedOutput);
   });
 
+  it('should decode percent-encoded characters', () => {
+    expect(normalizeNodeName('pkg:npm/%40babel/code-frame@7.29.7')).toBe(
+      '@babel/code-frame@7.29.7',
+    );
+    expect(
+      normalizeNodeName(
+        'pkg:maven/com.example/library@1.2.0%2Bbuild.5?type=jar',
+      ),
+    ).toBe('com.example/library@1.2.0+build.5');
+  });
+
+  it('should keep the label when it is not valid percent-encoding', () => {
+    expect(normalizeNodeName('pkg:npm/foo%zz@1.0.0')).toBe('foo%zz@1.0.0');
+  });
+
   describe('retrieveChildren', () => {
     const sbomDependencies: SbomDependency[] = [
       { ref: 'A', dependsOn: ['B', 'C'] },
