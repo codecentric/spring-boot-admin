@@ -19,6 +19,7 @@ package de.codecentric.boot.admin.server.config;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Predicate;
 
 import org.apache.hc.client5.http.auth.AuthScope;
 import org.apache.hc.client5.http.auth.Credentials;
@@ -113,10 +114,12 @@ public class AdminServerNotifierAutoConfiguration {
 		@Bean(initMethod = "start", destroyMethod = "stop")
 		@ConditionalOnMissingBean(NotificationTrigger.class)
 		public NotificationTrigger notificationTrigger(Notifier notifier, Publisher<InstanceEvent> events,
-				@Qualifier(AdminServerHazelcastAutoConfiguration.SENT_NOTIFICATIONS_BEAN_NAME) ObjectProvider<ConcurrentMap<InstanceId, Long>> sentNotifications) {
+				@Qualifier(AdminServerHazelcastAutoConfiguration.SENT_NOTIFICATIONS_BEAN_NAME) ObjectProvider<ConcurrentMap<InstanceId, Long>> sentNotifications,
+				@Qualifier(AdminServerHazelcastAutoConfiguration.NOTIFICATION_OWNERSHIP_BEAN_NAME) ObjectProvider<Predicate<InstanceId>> ownership) {
 			ConcurrentMap<InstanceId, Long> sentNotificationsMap = sentNotifications.getIfAvailable();
 			if (sentNotificationsMap != null) {
-				return new HazelcastNotificationTrigger(notifier, events, sentNotificationsMap);
+				return new HazelcastNotificationTrigger(notifier, events, sentNotificationsMap,
+						ownership.getIfAvailable(() -> (id) -> true));
 			}
 			return new NotificationTrigger(notifier, events);
 		}

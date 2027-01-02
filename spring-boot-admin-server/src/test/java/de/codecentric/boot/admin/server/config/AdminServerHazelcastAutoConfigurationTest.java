@@ -18,6 +18,7 @@ package de.codecentric.boot.admin.server.config;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Predicate;
 
 import com.hazelcast.config.Config;
 import com.hazelcast.map.IMap;
@@ -32,9 +33,11 @@ import org.springframework.boot.webclient.autoconfigure.WebClientAutoConfigurati
 import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.ResolvableType;
 import reactor.core.publisher.Mono;
 
 import de.codecentric.boot.admin.server.domain.entities.InstanceRepository;
+import de.codecentric.boot.admin.server.domain.values.InstanceId;
 import de.codecentric.boot.admin.server.eventstore.InstanceEventStore;
 import de.codecentric.boot.admin.server.notify.HazelcastNotificationTrigger;
 import de.codecentric.boot.admin.server.notify.NotificationTrigger;
@@ -71,6 +74,29 @@ class AdminServerHazelcastAutoConfigurationTest {
 				assertThat(context).hasSingleBean(NotificationTrigger.class);
 				assertThat(context).getBean(NotificationTrigger.class).isInstanceOf(HazelcastNotificationTrigger.class);
 			});
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void should_provide_ownership_predicate_for_single_member() {
+		this.contextRunner.run((context) -> {
+			assertThat(context).hasBean(AdminServerHazelcastAutoConfiguration.NOTIFICATION_OWNERSHIP_BEAN_NAME);
+			Predicate<InstanceId> ownership = (Predicate<InstanceId>) context
+				.getBeanProvider(ResolvableType.forClassWithGenerics(Predicate.class, InstanceId.class))
+				.getObject();
+			assertThat(ownership.test(InstanceId.of("any"))).isTrue();
+		});
+	}
+
+	@Test
+	void should_back_off_default_ownership_predicate_for_user_defined_bean() {
+		this.contextRunner.withUserConfiguration(OwnershipOverrideConfig.class).run((context) -> {
+			assertThat(context).hasNotFailed();
+			assertThat(context).hasSingleBean(Predicate.class);
+			Predicate<InstanceId> ownership = context
+				.getBean(AdminServerHazelcastAutoConfiguration.NOTIFICATION_OWNERSHIP_BEAN_NAME, Predicate.class);
+			assertThat(ownership.test(InstanceId.of("any"))).isFalse();
+		});
 	}
 
 	@Test
@@ -139,6 +165,15 @@ class AdminServerHazelcastAutoConfigurationTest {
 		@Bean
 		public Config config() {
 			return new Config();
+		}
+
+	}
+
+	public static class OwnershipOverrideConfig {
+
+		@Bean(name = AdminServerHazelcastAutoConfiguration.NOTIFICATION_OWNERSHIP_BEAN_NAME)
+		public Predicate<InstanceId> notificationOwnershipPredicate() {
+			return (id) -> false;
 		}
 
 	}
